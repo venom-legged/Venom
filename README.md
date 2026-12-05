@@ -74,30 +74,47 @@ Drag a foot target and watch the real CAD model follow. Poke at gaits, terrain l
 
 Live at <https://venom-legged.github.io/venom-web/>. Source: [venom-legged/venom-web](https://github.com/venom-legged/venom-web).
 
-The site's generated files (`js/constants.js`, `assets/venom.glb`, `assets/physics.json`) come from this repo. To regenerate them, clone `venom-web` next to this repo (or set `VENOM_WEB`) and run:
+The site's generated files (`js/constants.js`, `assets/venom.glb`, `assets/physics.json`) come from this repo. To regenerate them, clone `venom-web` next to this repo (or set `VENOM_WEB`) and run, from here:
 
 ```shell
-.venv/bin/python site-tools/tools/export_constants.py   # robot code and sim -> js/constants.js
-.venv/bin/python site-tools/tools/export_physics.py     # model/ -> assets/physics.json
-.venv/bin/python site-tools/tools/build_glb.py          # CAD meshes -> assets/venom.glb
-.venv/bin/python site-tools/verify/crosscheck.py        # Python getInverse vs ik.js (needs node)
+python site-tools/tools/export_constants.py   # robot code and sim -> js/constants.js
+python site-tools/tools/export_physics.py     # model/ -> assets/physics.json
+python site-tools/tools/build_glb.py          # CAD meshes -> assets/venom.glb
+python site-tools/verify/crosscheck.py        # Python getInverse vs ik.js (needs node)
 ```
 
 ## Try it
 
+The simulator needs Python 3.10 or newer. From the repository root:
+
 ```shell
-python3 -m venv .venv
-.venv/bin/pip install -e ".[sim]"           # the venom package, MuJoCo and the demo tools
-.venv/bin/python sim/demo.py          # autonomous walk to a goal over gravel
-.venv/bin/python sim/teleop.py        # drive it with the keyboard
-.venv/bin/python sim/test_demos.py    # regression tests
-.venv/bin/pip install -e ".[dev]" && .venv/bin/pytest   # unit tests and the golden gait traces
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[sim]"
+python sim/demo.py          # autonomous walk to a goal over gravel
+python sim/teleop.py        # drive it with the keyboard
 ```
 
-On the robot itself:
+Tests: `pip install -e ".[dev]"`, then `pytest` (unit tests and the golden gait traces) and
+`python sim/test_demos.py` (the demo regression suite).
+
+The robot's code is a plain Python package, so you can drive the simulated robot yourself:
+
+```python
+from venom import sim
+
+world = sim.SimWorld()                       # headless; SimWorld(terrain=...) for rough ground
+venom, k = sim.make_robot(world)             # the robot's own code on simulated hardware
+venom.go2CreepStartPosition()
+world.snap_to_ctrl()
+for _ in range(5):
+    venom.walkOnce(k.TROT)                   # one gait cycle; the gaits are in venom/robot/gaits/
+print(world.trunk_pose()[0])                 # x, y, z of the body (m)
+```
+
+On the robot itself (Python 3.7+, from the repository root; see [docs/robot.md](docs/robot.md)):
 
 ```shell
-python3 -m venom.robot               # dynamic creep (CREEP_DYN)
+python3 -m venom.robot      # dynamic creep (CREEP_DYN)
 ```
 
 ## Repository
@@ -107,7 +124,7 @@ python3 -m venom.robot               # dynamic creep (CREEP_DYN)
 | [`venom/robot/`](venom/robot) | Robot code: gaits, inverse kinematics, servo and IMU drivers ([docs/robot.md](docs/robot.md), parts and wiring in [docs/hardware.md](docs/hardware.md)) |
 | [`venom/sim/`](venom/sim) | The MuJoCo twin as a library: physics, servo and IMU models, terrain, the robot model |
 | [`sim/`](sim) | Demos, keyboard driving, gait traces, tests and the sensitivity sweep, running the unmodified robot code ([sim/README.md](sim/README.md)) |
-| [`tests/`](tests) | Unit tests and the golden-trace check, run by CI |
+| [`tests/`](tests) | Unit tests and the golden-trace check |
 | [`model/`](model) | URDF, MJCF, whole-robot GLB / STL and the Fusion 360 CAD parts ([model/README.md](model/README.md)) |
 | [`site-tools/`](site-tools) | generators and cross-check for the website, which lives in [venom-web](https://github.com/venom-legged/venom-web) |
 | [`experiments/`](experiments) | ideas we explored but did not adopt, kept for the record ([experiments/README.md](experiments/README.md)) |
