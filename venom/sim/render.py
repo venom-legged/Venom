@@ -13,6 +13,7 @@ class Rendering:
 
     def _init_render(self, record, fps, size):
         self.show_trail = True
+        self.cam_follow = True           # the video camera tracks the body; top_view() pins it instead
         self.goal = None                 # (x, y, z, radius) m: drawn as a flag in a ring (demos walk to it)
         self._trail_drawn = -1
         self.viewer = None               # mujoco.viewer handle: advance() then runs in real time
@@ -54,8 +55,17 @@ class Rendering:
         elif ahead < -0.25:
             self._wall0 = None
 
+    def top_view(self, cx, cy, span):
+        """Video camera fixed straight above (cx, cy), +x up the screen, far enough back to fit `span` metres:
+        the start, the goal flag and the heading in one frame."""
+        self.cam_follow = False
+        self.cam.azimuth, self.cam.elevation = 90, -89
+        self.cam.lookat[:] = [cx, cy, 0.0]
+        self.cam.distance = span + 0.5
+
     def _frame(self):
-        self.cam.lookat[:] = 0.9 * self.cam.lookat + 0.1 * np.array([*self.d.qpos[:2], 0.10])
+        if self.cam_follow:
+            self.cam.lookat[:] = 0.9 * self.cam.lookat + 0.1 * np.array([*self.d.qpos[:2], 0.10])
         self.renderer.update_scene(self.d, self.cam)
         self.draw_markers(self.renderer.scene)
         self.frames.append(self.renderer.render().copy())

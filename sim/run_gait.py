@@ -41,6 +41,7 @@ def main():
     ap.add_argument("--diff", type=float, help="turn factor 0..1 for creep_turn_* (default: Creep.TURN_FACTOR)")
     ap.add_argument("--plot", help="save a top-down plot of the path (png)")
     ap.add_argument("--overview", action="store_true", help="video / viewer camera high and far back, to see the whole path")
+    ap.add_argument("--top", action="store_true", help="video camera fixed straight above the start and the goal, to see the heading and the flag")
     ap.add_argument("--no-trail", action="store_true", help="do not draw the CoM path")
     ap.add_argument("--slope", type=float, help="put a ramp of this many degrees ahead of the robot")
     ap.add_argument("--slope-start", type=float, default=0.35, help="ramp foot, metres ahead of the start")
@@ -99,7 +100,9 @@ def main():
             goal = (1.0, 0.0)
     world = vsim.SimWorld(record=a.video, terrain=terrain, imu="ideal" if a.ideal_imu else "realistic", payload_kg=a.payload)
     world.show_trail = not a.no_trail
-    if a.video and a.overview:
+    if a.video and a.top and goal:
+        world.top_view(goal[0] / 2, goal[1] / 2, max(abs(goal[0]), abs(goal[1])))
+    elif a.video and a.overview:
         world.cam.distance, world.cam.elevation = 1.5, -55
     elif a.video and (a.slope or (a.rough and a.terrain in ("stairs", "hill"))):   # side view: the climb shows
         world.cam.distance, world.cam.azimuth, world.cam.elevation = 1.2, 90, -12
