@@ -55,13 +55,14 @@ class Rendering:
         elif ahead < -0.25:
             self._wall0 = None
 
-    def top_view(self, cx, cy, span):
-        """Video camera fixed straight above (cx, cy), +x up the screen, far enough back to fit `span` metres:
-        the start, the goal flag and the heading in one frame."""
+    def top_view(self, cx, cy, span, heading=0.0, elevation=-55.0):
+        """Video camera fixed high above (cx, cy), tilted down `-elevation` degrees and looking along `heading`
+        (degrees, 0 = +x), far enough back to fit `span` metres: the start, the goal flag and the heading in one
+        frame, with the ground relief still visible. elevation=-89 is a plan view."""
         self.cam_follow = False
-        self.cam.azimuth, self.cam.elevation = 90, -89
+        self.cam.azimuth, self.cam.elevation = heading, elevation
         self.cam.lookat[:] = [cx, cy, 0.0]
-        self.cam.distance = span + 0.5
+        self.cam.distance = span + (0.5 if elevation <= -85 else 1.0)
 
     def _frame(self):
         if self.cam_follow:

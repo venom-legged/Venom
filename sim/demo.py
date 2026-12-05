@@ -65,7 +65,7 @@ def main():
     ap.add_argument("--video-speed", type=float, default=4.0, help="video plays this many times faster than real time")
     ap.add_argument("--ideal-imu", action="store_true", help="perfect IMU (true angles, no noise or lag) instead of the MPU-9250 model")
     ap.add_argument("--summary", help="write the results as JSON to this file (used by sim/test_demos.py)")
-    ap.add_argument("--top", action="store_true", help="video camera fixed straight above the start and the goals, to see the heading and the flag")
+    ap.add_argument("--top", action="store_true", help="video camera fixed high above the start and the goals, tilted down and looking toward them: heading, flag and terrain relief in one frame")
     ap.add_argument("--headless", action="store_true", help="no window, no video: just print the result")
     ap.add_argument("--shot", help="window: save its last frame (png)")
     a = ap.parse_args()
@@ -77,7 +77,8 @@ def main():
         if a.top:
             gs = [tuple(float(v) for v in g.split(",")) for g in (a.goal or ["1.4,1.0"])] + [(0.0, 0.0)]
             xs, ys = [g[0] for g in gs], [g[1] for g in gs]
-            world.top_view((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, max(max(xs) - min(xs), max(ys) - min(ys)))
+            cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+            world.top_view(cx, cy, max(max(xs) - min(xs), max(ys) - min(ys)), heading=math.degrees(math.atan2(cy, cx)))
     win = None if (a.video or a.headless) else DemoWindow(world)
     if win is not None:
         world.viewer, world.time_scale = win, a.speed
