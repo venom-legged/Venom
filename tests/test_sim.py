@@ -90,3 +90,16 @@ def test_fast_presets_walk_like_the_accurate_one_on_flat_ground(quality):
         return (world.trunk_pose()[0] - x0)[:2]
     ref, got = walk("accurate"), walk(quality)
     assert abs(got[0] - ref[0]) < 0.05 * abs(ref[0]) and abs(got[1] - ref[1]) < 0.05
+
+
+# --- sim against footage (sim/sim2real.py) ---
+
+def test_open_loop_cycle_time_is_set_by_the_code():
+    """The gaits sleep a fixed time per move and never wait for the servos, so a cycle is the code's
+    sleeps plus the servo writes times the write latency, whatever the physics does.  A footage
+    gap in cycle time is a settings question first (sim/sim2real.py)."""
+    import sim2real
+    assert sim2real.sim_cycle("trot", 0.0) == pytest.approx(6 * 0.2, abs=0.01)                  # 2019 trot delay
+    assert sim2real.sim_cycle("creep", 0.0) == pytest.approx(12 * 0.25 + 6 * 0.1, abs=0.01)     # 2019 step delay
+    assert sim2real.sim_cycle("trot", 0.012) == pytest.approx(1.2 + 48 * 0.012, abs=0.01)
+    assert sim2real.sim_cycle("creep", 0.012, payload=0.44) == pytest.approx(3.6 + 60 * 0.012, abs=0.01)

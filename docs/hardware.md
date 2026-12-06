@@ -42,4 +42,4 @@ set points are in `servoId`, `dirVector` and `FixedPoints` in [`constants.py`](.
 
 - The code drives PWM servos through the PCA9685 boards. The simulation models AX-12A dynamics (torque falls with speed), which is the closest documented match.
 - The IMU runs at about 80 Hz with some lag. The simulated noise figures are estimates until measured on the robot.
-- Servo write latency over I2C affects cycle time on hardware; see the calibration in [sim/README.md](../sim/README.md).
+- The gaits are open loop, so servo write time (I2C, Python) adds to every cycle: about 12 ms per write on the July 2019 build. See [sim/README.md](../sim/README.md#sim-against-footage).

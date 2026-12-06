@@ -68,8 +68,6 @@ class Physics:
                 self.map[(s.kit, s.index)] = (self._act[f"{jn}_{vm.LEG_NAMES[li]}"], s.dirVector, s.fixedPoint, ji)
 
     WRITE_LATENCY = float(os.environ.get("VENOM_WRITE_LATENCY", "0"))   # s each servo write blocks (I2C + Python on the real robot); 0 = instant
-
-    WRITE_LATENCY = float(os.environ.get("VENOM_WRITE_LATENCY", "0"))   # s each servo write blocks (I2C + Python on the real robot); 0 = instant
     ACTUATION_DELAY = float(os.environ.get("VENOM_ACT_DELAY", "0"))     # s between a write and the servo reacting; 0 = at once
 
     def _on_write(self, kit, ch, raw):

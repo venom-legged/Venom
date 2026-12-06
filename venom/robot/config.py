@@ -119,3 +119,14 @@ class RobotConfig:
     def replace(self, section, **changes):
         """A copy with these fields of one section changed: cfg.replace("creep", default_z=-19)."""
         return _replace(self, **{section: _replace(getattr(self, section), **changes)})
+
+
+def config_2019_07():
+    """The gait settings the robot ran in July 2019 (commit 4f0f231, src/Quadruped/), the build
+    filmed on 12 July 2019 and the one the sim models.  Compare the sim against that footage
+    with this, not with RobotConfig(): the defaults were retuned in the 2026 rebuild (9685efe).
+    Not reproduced: the 2019 creep paused 5 times per cycle, the current code 6 (0.1 s less)."""
+    return (RobotConfig()
+            .replace("creep", default_x=7, default_z=-18)
+            .replace("trot", default_x=7, default_z=-18, step_up_z=-12, delay=0.2)
+            .replace("leg", lift_z=-13, step_delay=0.25))

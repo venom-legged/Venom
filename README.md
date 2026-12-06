@@ -23,7 +23,7 @@ This repository holds the robot's code, a [MuJoCo](https://mujoco.org) twin that
 
 | Hardware | Gaits | Sim vs real | Terrain |
 |---|---|---|---|
-| **12** servos, 3 per leg | **6** gaits plus IMU levelling: creep, trot, turns, spot rotate, dynamic creep | **1.73 s vs 1.69 s** real vs sim trot cycle | **8 cm** gravel, stairs and 15° ramps in sim |
+| **12** servos, 3 per leg | **6** gaits plus IMU levelling: creep, trot, turns, spot rotate, dynamic creep | **1.77 s vs 1.78 s** real vs sim trot cycle | **8 cm** gravel, stairs and 15° ramps in sim |
 
 ## What it can do
 
@@ -56,18 +56,21 @@ This repository holds the robot's code, a [MuJoCo](https://mujoco.org) twin that
 
 ## Real vs simulated
 
-The twin is only useful if it is honest. So we measured it:
+The twin is only useful if it is honest. So we measured it against the July 2019 build, running the robot's settings from that month (`config_2019_07()`):
 
 | | Result |
 |---|---|
-| Trot cycle time | within 3% of the robot after calibrating servo latency |
-| Creep turn cycle time | within 3% (3.84 s vs 3.93 s) with the robot's 2019 step delay of 0.25 s; the sim's default is 0.2 s |
+| Trot cycle time | 1.78 s in sim vs 1.77 s on the robot, after fitting one value: 12 ms per servo write |
+| Creep with payload | 4.32 s in sim vs 4.8 s; that run was slowed on purpose |
 | Mass | exact, 1.82 kg |
 | Ramp levelling | holds in all 160 simulated level runs |
 | Friction sensitivity | nothing climbs at μ 0.4; the climb depends on grip (252-run sweep) |
-| Not yet | the true payload limit is untested. The one payload walk (4.8 s per cycle, one leg timed over three swings) was slowed on purpose; a 0.33 s step delay reproduces it, but the 2019 setting for each clip was not recorded |
+| Earlier build | January 2019 clips (Dynamixel servos, different legs) are checked against their own code, not the sim: the creep turn is 4.16 s vs 3.93 s |
+| Not yet | the true payload limit is untested |
 
-Numbers and method: [sim/README.md](sim/README.md).
+The gaits are open loop, so cycle times test the code's settings, not the physics. Each clip is compared with the code from its own date.
+
+Numbers and method: [sim/README.md](sim/README.md#sim-against-footage), from `sim/sim2real.py`.
 
 ## The website
 

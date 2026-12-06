@@ -103,15 +103,29 @@ Stairs count as success when the goal region is reached. Environment overrides u
 | `VENOM_WRITE_LATENCY` | seconds each servo write blocks, to mimic I2C and Python overhead (default 0) |
 
 Findings: levelling lowers peak tilt in every level run; nothing climbs the ramp at μ 0.4; doubling IMU noise costs the ramp at μ 1.5 (14/20); 8 cm gravel succeeds 7/10 or better in every cell.
-Cycle times in footage are estimated by autocorrelation of motion energy, checked against sim clips with known timing; the handheld payload clip was timed by following one leg over three swings.
 
-The creep and creep turn are open-loop: each lift, swing and drop is followed by a fixed `step_delay` (`LegConfig` in `venom/robot/config.py`), so their cycle is set by that delay and the write latency, not by the physics (12 x step delay + 6 x 0.1 s pauses + latency). The sim's default is 0.2 s; the 2019 code used 0.25 s. With 4 ms latency:
+## Sim against footage
 
-| Step delay | Creep / creep turn cycle | Footage |
-|---|---|---|
-| 0.20 s (default) | 3.24 s | |
-| 0.25 s (2019 code) | 3.84 s | creep turn 3.93 s |
-| 0.33 s | 4.80 s | payload walk 4.8 s, slowed on purpose |
+```shell
+.venv/bin/python sim/sim2real.py      # every cycle time on the website and in the READMEs
+```
+
+The gaits are open loop: the code sleeps a fixed time after each move and never waits for the servos. So a cycle time is set by the code, not by the physics:
+
+    cycle = the code's sleeps + servo writes x time per write
+
+The time per write (I2C or USB, Python, the prints) is the one free parameter of a build. It is fitted on the trot and checked on the other gaits.
+
+The footage comes from two builds, and each clip is compared with the code from its own date:
+
+| Build | Servos, code | Per write (fitted on the trot) | Trot | Other gait |
+|---|---|---|---|---|
+| July 2019, the build the sim models | PWM; `config_2019_07()` (commit `4f0f231`), in the sim | 12 ms | 1.78 s vs 1.77 s (median of 3 clips) | creep with payload: 4.32 s vs 4.8 s; that run was slowed on purpose |
+| January 2019, different legs (femur 8.3 cm, tibia 14.1 cm) | Dynamixel; `Venom.py` (commit `8905b51`), counted, not simulated | 26 ms | 1.73 s vs 1.73 s | creep turn: 4.16 s vs 3.93 s |
+
+The current defaults (`RobotConfig()`) were retuned in the rebuild (commit `9685efe`: creep step delay 0.25 s to 0.2 s, trot delay 0.2 s to 0.25 s, wider and lower stances). They are not the robot's 2019 settings: comparing them with footage is meaningless.
+
+Footage cycle times come from autocorrelation of motion energy, checked against sim clips with known timing. The handheld payload clip was timed by following one leg over three swings.
 
 ## Results
 

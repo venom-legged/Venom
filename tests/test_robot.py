@@ -204,3 +204,15 @@ def test_stepper_spends_exactly_the_time_it_is_given_across_cycles():
         stepper.run_for(0.02, hw2.sleep)
     assert hw2.now == pytest.approx(6.0)
     assert 6.0 / cycle_time > 3          # it went through several cycles
+
+
+def test_config_2019_07_is_the_july_2019_code():
+    """The settings of commit 4f0f231 (11 July 2019), the build in the July footage.  The defaults
+    were retuned in the rebuild; comparing them with 2019 footage was a mistake once."""
+    from venom.robot.config import config_2019_07, RobotConfig
+    c = config_2019_07()
+    assert (c.creep.default_x, c.creep.default_z, c.creep.y_max, c.creep.y_min) == (7, -18, 5, -2)
+    assert (c.trot.default_x, c.trot.default_z, c.trot.step_up_z, c.trot.delay) == (7, -18, -12, 0.2)
+    assert (c.trot.y_max, c.trot.y_min) == (5, -2)
+    assert (c.leg.lift_z, c.leg.step_delay) == (-13, 0.25)
+    assert c != RobotConfig()
