@@ -64,7 +64,7 @@ The twin is only useful if it is honest. So we measured it:
 | Mass | exact, 1.82 kg |
 | Ramp levelling | holds in all 160 simulated level runs |
 | Friction sensitivity | nothing climbs at μ 0.4; the climb depends on grip (252-run sweep) |
-| Not yet | loaded walking is slower on hardware, and the true payload limit is untested |
+| Not yet | loaded walking: the creep cycle with a payload is 4.8 s on the robot (one leg timed over three swings) against 3.24 s in sim, which payload does not change, so the cause is something the sim does not model; the true payload limit is untested |
 
 Numbers and method: [sim/README.md](sim/README.md).
 
