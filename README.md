@@ -61,7 +61,7 @@ The twin is only useful if it is honest. So we measured it against the July 2019
 | | Result |
 |---|---|
 | Trot cycle time | 1.78 s in sim vs 1.77 s on the robot, after fitting one value: 12 ms per servo write |
-| Creep with payload | 4.32 s in sim vs 4.8 s; that run was slowed on purpose |
+| Creep with payload | 4.32 s in sim vs 4.8 s. Hypothesis: that run was slowed on purpose; a step delay of 0.3 s instead of the committed 0.25 s reproduces it, but the change was never committed |
 | Mass | exact, 1.82 kg |
 | Ramp levelling | holds in all 160 simulated level runs |
 | Friction sensitivity | nothing climbs at μ 0.4; the climb depends on grip (252-run sweep) |

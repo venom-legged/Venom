@@ -25,7 +25,7 @@ FOOTAGE = [
     ("VID_20190712_080428",     "jul",  "trot",       0.0,  1.83, ""),
     ("VID_20190712_080828",     "jul",  "trot",       0.0,  1.77, ""),
     ("VID_20190712_080033",     "jul",  "trot",       0.0,  1.63, "short clip"),
-    ("VID_20190712_161248",     "jul",  "creep",      0.44, 4.80, "site: payload_a; slowed on purpose"),
+    ("VID_20190712_161248",     "jul",  "creep",      0.44, 4.80, "site: payload_a; see HYPOTHESES"),
 ]
 
 # January 2019 code (commit 8905b51, 6 Jan; the 4 Jan clips ran uncommitted code between 3 and
@@ -34,19 +34,30 @@ JAN_CODE = {"trot": (6 * 0.08, 48),                        # trotDelay 0.08
             "creep turn": (12 * 0.2 + 2 * 0.1, 60)}         # STEP_UP_DELAY 0.2, 2 body shifts
 
 
+# Gaps the recorded settings do not close, and what would.  Not proven: the change was not committed.
+HYPOTHESES = {
+    "VID_20190712_161248": ("the payload run was slowed on purpose: creep step delay 0.3 s, not the "
+                            "committed 0.25 s (the clip is from 12 July, a day after the last commit)",
+                            dict(step_delay=0.3)),
+}
+
+
 def jan_cycle(gait, per_write):
     sleeps, writes = JAN_CODE[gait]
     return sleeps + writes * per_write
 
 
-def sim_cycle(gait, per_write, payload=0.0, cycles=3):
-    """Cycle time of the July 2019 build in the sim, with its own settings."""
+def sim_cycle(gait, per_write, payload=0.0, cycles=3, step_delay=None):
+    """Cycle time of the July 2019 build in the sim, with its own settings (step_delay: a
+    different creep step delay, to test a hypothesis)."""
     from venom import sim
     from venom.robot.config import config_2019_07
     world = sim.Physics(payload_kg=payload, imu="ideal")
     world.WRITE_LATENCY = per_write
     venom, k = sim.make_robot(world)
     venom.cfg = config_2019_07()
+    if step_delay is not None:
+        venom.cfg = venom.cfg.replace("leg", step_delay=step_delay)
     venom.go2CreepStartPosition()
     world.snap_to_ctrl()
     mode = {"trot": k.TROT, "creep": k.CREEP, "creep turn": k.CREEP_TURN_LEFT}[gait]
@@ -83,4 +94,7 @@ if __name__ == "__main__":
     w_jul = min((k * 0.002 for k in range(16)), key=lambda t: abs(sim_cycle("trot", t) - trot_jul))
     print(f"July 2019 build (PWM, config_2019_07), in the sim: {w_jul*1e3:.1f} ms per write, fitted on the trot (median of {len(real('jul', 'trot'))} clips, {trot_jul:.2f} s)")
     print(f"  trot        sim {sim_cycle('trot', w_jul):.2f} s   footage {trot_jul:.2f} s")
-    print(f"  creep 0.44 kg  sim {sim_cycle('creep', w_jul, payload=0.44):.2f} s   footage {real('jul', 'creep')[0]:.2f} s (slowed on purpose)")
+    print(f"  creep 0.44 kg  sim {sim_cycle('creep', w_jul, payload=0.44):.2f} s   footage {real('jul', 'creep')[0]:.2f} s")
+    why, change = HYPOTHESES["VID_20190712_161248"]
+    print(f"    hypothesis: {why}: sim {sim_cycle('creep', w_jul, payload=0.44, **change):.2f} s"
+          f" (about 0.1 s less with the 2019 creep's 5 pauses instead of 6)")

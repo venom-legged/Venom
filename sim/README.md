@@ -120,10 +120,12 @@ The footage comes from two builds, and each clip is compared with the code from 
 
 | Build | Servos, code | Per write (fitted on the trot) | Trot | Other gait |
 |---|---|---|---|---|
-| July 2019, the build the sim models | PWM; `config_2019_07()` (commit `4f0f231`), in the sim | 12 ms | 1.78 s vs 1.77 s (median of 3 clips) | creep with payload: 4.32 s vs 4.8 s; that run was slowed on purpose |
+| July 2019, the build the sim models | PWM; `config_2019_07()` (commit `4f0f231`), in the sim | 12 ms | 1.78 s vs 1.77 s (median of 3 clips) | creep with payload: 4.32 s vs 4.8 s (see below) |
 | January 2019, different legs (femur 8.3 cm, tibia 14.1 cm) | Dynamixel; `Venom.py` (commit `8905b51`), counted, not simulated | 26 ms | 1.73 s vs 1.73 s | creep turn: 4.16 s vs 3.93 s |
 
 The current defaults (`RobotConfig()`) were retuned in the rebuild (commit `9685efe`: creep step delay 0.25 s to 0.2 s, trot delay 0.2 s to 0.25 s, wider and lower stances). They are not the robot's 2019 settings: comparing them with footage is meaningless.
+
+The payload gap is not closed by the recorded settings. Hypothesis: that run was slowed on purpose. A creep step delay of 0.3 s instead of the committed 0.25 s gives 4.92 s in the sim, about 4.82 s with the 2019 creep's five pauses instead of six. The clip is from 12 July 2019, the day after the last commit, so the change was never committed and cannot be proven.
 
 Footage cycle times come from autocorrelation of motion energy, checked against sim clips with known timing. The handheld payload clip was timed by following one leg over three swings.
 
