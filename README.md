@@ -61,10 +61,11 @@ The twin is only useful if it is honest. So we measured it:
 | | Result |
 |---|---|
 | Trot cycle time | within 3% of the robot after calibrating servo latency |
+| Creep turn cycle time | within 3% (3.84 s vs 3.93 s) with the robot's 2019 step delay of 0.25 s; the sim's default is 0.2 s |
 | Mass | exact, 1.82 kg |
 | Ramp levelling | holds in all 160 simulated level runs |
 | Friction sensitivity | nothing climbs at μ 0.4; the climb depends on grip (252-run sweep) |
-| Not yet | loaded walking: the creep cycle with a payload is 4.8 s on the robot (one leg timed over three swings) against 3.24 s in sim, which payload does not change, so the cause is something the sim does not model; the true payload limit is untested |
+| Not yet | the true payload limit is untested. The one payload walk (4.8 s per cycle, one leg timed over three swings) was slowed on purpose; a 0.33 s step delay reproduces it, but the 2019 setting for each clip was not recorded |
 
 Numbers and method: [sim/README.md](sim/README.md).
 

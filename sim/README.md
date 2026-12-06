@@ -103,7 +103,15 @@ Stairs count as success when the goal region is reached. Environment overrides u
 | `VENOM_WRITE_LATENCY` | seconds each servo write blocks, to mimic I2C and Python overhead (default 0) |
 
 Findings: levelling lowers peak tilt in every level run; nothing climbs the ramp at μ 0.4; doubling IMU noise costs the ramp at μ 1.5 (14/20); 8 cm gravel succeeds 7/10 or better in every cell.
-Cycle times in footage are estimated by autocorrelation of motion energy, checked against sim clips with known timing.
+Cycle times in footage are estimated by autocorrelation of motion energy, checked against sim clips with known timing; the handheld payload clip was timed by following one leg over three swings.
+
+The creep and creep turn are open-loop: each lift, swing and drop is followed by a fixed `step_delay` (`LegConfig` in `venom/robot/config.py`), so their cycle is set by that delay and the write latency, not by the physics (12 x step delay + 6 x 0.1 s pauses + latency). The sim's default is 0.2 s; the 2019 code used 0.25 s. With 4 ms latency:
+
+| Step delay | Creep / creep turn cycle | Footage |
+|---|---|---|
+| 0.20 s (default) | 3.24 s | |
+| 0.25 s (2019 code) | 3.84 s | creep turn 3.93 s |
+| 0.33 s | 4.80 s | payload walk 4.8 s, slowed on purpose |
 
 ## Results
 
