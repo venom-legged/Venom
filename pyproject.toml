@@ -13,7 +13,7 @@ dependencies = ["numpy"]
 
 [project.optional-dependencies]
 sim = ["mujoco", "trimesh", "shapely", "scipy", "manifold3d", "imageio", "imageio-ffmpeg", "matplotlib", "glfw"]
-rl = ["mujoco", "trimesh", "shapely", "scipy", "manifold3d", "gymnasium"]
+rl = ["mujoco", "trimesh", "shapely", "scipy", "manifold3d", "gymnasium", "stable-baselines3", "tensorboard", "tqdm", "rich", "imageio", "imageio-ffmpeg"]
 dev = ["pytest", "ruff"]
 
 [tool.setuptools.packages.find]
