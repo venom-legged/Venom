@@ -70,3 +70,21 @@ EXPERIMENTS = {
     "sac_joints": dict(env=dict(action="joints"), algo="SAC",
                        kwargs=dict(learning_starts=10_000, policy_kwargs=dict(net_arch=[64, 64]))),
 }
+
+# Starting on the belly with the full servo range, and no clock: nothing is free, standing up and any
+# rhythm have to be learned.  runs/<name>_rise, so the standing-start results stay as they were.
+# The 15 cm/s walkers use "forward": without a clock, "step" never got them walking (docs)
+_RISE = ["ppo_joints", "ppo_straight", "ppo_step", "ppo_no_speed_limit", "ppo_real", "ppo_fast",
+         "ppo_fast_history1", "ppo_fast_history10", "ppo_fast_no_actions",
+         "ppo_rough", "ppo_slope", "ppo_slope_effort", "ppo_general"]
+for _name in _RISE:
+    _cfg = EXPERIMENTS[_name]
+    _kwargs = dict(_cfg["kwargs"], policy_kwargs=dict(_cfg["kwargs"]["policy_kwargs"], log_std_init=-3.25))
+    _env = dict(_cfg["env"], action="full", start="lie",
+                observation="imu" if _name == "ppo_fast_no_actions" else "no_clock")
+    if _name.startswith("ppo_fast"):
+        _env["reward"] = "forward"
+    EXPERIMENTS[f"{_name}_rise"] = _ppo(_kwargs, **_env)
+# the first milestone: only stand up
+EXPERIMENTS["ppo_stand_rise"] = _ppo(_PPO_FULL, action="full", start="lie", observation="no_clock",
+                                     reward="stand", free_tilt_deg=10.0)

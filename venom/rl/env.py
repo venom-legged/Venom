@@ -20,6 +20,9 @@ FALL_TILT = math.radians(45)
 CONTACT_HEIGHT = 0.003      # m: a foot this close to the flat ground counts as touching it
 TORQUE_FREE = 0.5           # N*m: a third of the AX-12A stall torque (Robotis suggests a fifth; hills need more)
 SPEED_WINDOW = 0.5          # s: per-step speed is so noisy that shaking in place would score
+LIE_KNEE = 60.0             # deg IK: knees folded this far, the legs clear the floor and the belly rests on it
+LIE_HEIGHT = 0.043          # m: trunk height lying down
+UP_HEIGHT = 0.13            # m: trunk height that counts as fully stood up (the standing pose is 0.163)
 
 
 class VenomWalkEnv(gym.Env):
@@ -27,13 +30,16 @@ class VenomWalkEnv(gym.Env):
 
     def __init__(self, action="joints", observation="clock", reward="simple", history=3,
                  clock_period=1.0, episode_s=10.0, quality="fast", record=None, target_speed=0.08, free_tilt_deg=0.0,
-                 write_ms=0.0, terrain=None, rough=None, slope=None, course=None):
+                 write_ms=0.0, terrain=None, rough=None, slope=None, course=None, start="stand"):
         # record="file.mp4" films the episode (needs the slower SimWorld)
         # The ground, flat unless one of these is given (ground.py):
         #   terrain  one fixed ground, as venom/sim/model.py _terrain_xml, e.g. ("gravel", tallest_m, seed)
         #   rough    (tallest gravel m, tallest blocks m), a different layout each episode
         #   slope    (lowest deg, highest deg) uphill, a new angle each episode
         #   course   "mixed" (a random kind of ground each episode, course.py) or a fixed (kind, seed)
+        #   start    "stand", or "lie": the episode begins on the belly, standing up has to be learned
+        #            and is paid for (with action="full", a zero action then means stay lying)
+        self.lie = start == "lie"
         self.ground = make_ground(terrain, rough, slope, course)
         self.record = record
         make = sim.SimWorld if record else sim.Physics
@@ -79,6 +85,11 @@ class VenomWalkEnv(gym.Env):
         self.world.WRITE_LATENCY = 0.0              # standing up before the episode takes no time
         self.robot.reset()
         self.world.snap_to_ctrl(vm.START_Z + base)
+        if self.lie:
+            pose = self.robot.commanded_angles()
+            pose[:, 2] = LIE_KNEE
+            self.robot.set_joint_targets(pose)
+            self.world.snap_to_ctrl(base + LIE_HEIGHT + 0.01)
         self.world.advance(0.3)                     # settle
         self.action_type.reset()
         self.world.WRITE_LATENCY = self.write_s
@@ -164,6 +175,11 @@ class VenomWalkEnv(gym.Env):
         self._read_state()
         self.frames = self.frames[1:] + [self.observe(self)]
         terms = self.reward_fn(self)
+        if self.lie:                                # height: 0 on the belly, 1 stood up
+            up = min(max((self.clearance - LIE_HEIGHT) / (UP_HEIGHT - LIE_HEIGHT), 0.0), 1.0)
+            if terms.get("speed", 0.0) > 0:         # sliding on the belly should not pay
+                terms["speed"] *= up
+            terms["height"] = up
         fall_tilt = FALL_TILT + self.ground.fall_lean
         fell = self.tilt > fall_tilt or self.clearance < 0.5 * self.z0
         info = {"terms": terms, "distance": self.x - self.x0, "fell": fell}

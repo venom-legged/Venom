@@ -32,4 +32,9 @@ def no_actions(env):
     return np.concatenate([_imu(env), with_clock(env)[-2:]])
 
 
-OBSERVATIONS = {"clock": with_clock, "no_clock": no_clock, "sine_only": sine_only, "no_actions": no_actions}
+def imu_only(env):
+    """roll, pitch, yaw since start: 3 numbers, no clock and no previous action."""
+    return np.array(_imu(env))
+
+
+OBSERVATIONS = {"imu": imu_only, "clock": with_clock, "no_clock": no_clock, "sine_only": sine_only, "no_actions": no_actions}

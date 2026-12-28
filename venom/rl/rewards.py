@@ -110,4 +110,12 @@ def effort(env):
     return terms
 
 
-REWARDS = {"effort": effort, "forward": forward, "simple": simple, "straight": straight, "step": step, "no_speed_limit": no_speed_limit}
+def stand(env):
+    """Only get up and keep still: step without a speed target (env.py adds the height term)."""
+    terms = step(env)
+    del terms["speed"]
+    terms["drift"] = -20.0 * (env.vx ** 2 + env.vy ** 2)
+    return terms
+
+
+REWARDS = {"stand": stand, "effort": effort, "forward": forward, "simple": simple, "straight": straight, "step": step, "no_speed_limit": no_speed_limit}
