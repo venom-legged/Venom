@@ -5,7 +5,7 @@
 import argparse, math, os
 import numpy as np
 from .configs import EXPERIMENTS
-from .env import DT, VenomWalkEnv
+from .env import VenomWalkEnv
 from .policies import BASELINES, Trained
 
 
@@ -18,7 +18,7 @@ def run(env, policy, seed):
         for k, v in info["terms"].items():
             terms[k] = terms.get(k, 0.0) + v
         done = fell or timeout
-    return dict(reward=total, distance=info["distance"], seconds=env.steps * DT, fell=fell, turned_deg=math.degrees(env.yaw), sideways=env.y,
+    return dict(reward=total, distance=info["distance"], seconds=env.t, fell=fell, turned_deg=math.degrees(env.yaw), sideways=env.y,
                 clamps=env.robot.stats["servo_clamps"],
                 terms={k: v / env.steps for k, v in terms.items()})
 
