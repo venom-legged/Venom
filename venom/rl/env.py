@@ -22,7 +22,7 @@ TORQUE_FREE = 0.5           # N*m: a third of the AX-12A stall torque (Robotis s
 SPEED_WINDOW = 0.5          # s: per-step speed is so noisy that shaking in place would score
 LIE_KNEE = 60.0             # deg IK: knees folded this far, the legs clear the floor and the belly rests on it
 LIE_HEIGHT = 0.043          # m: trunk height lying down
-UP_HEIGHT = 0.13            # m: trunk height that counts as fully stood up (the standing pose is 0.163)
+CLEAR = 0.02                # m: the body this far above lying is off the floor.  Higher pays no more
 FALL_PENALTY = -30.0        # "nudge" runs: tipping over, dropping or hitting itself
 
 
@@ -145,6 +145,14 @@ class VenomWalkEnv(gym.Env):
         self._slid += float(moved[self._touching(feet)].sum())
         self._last_feet = feet
 
+    def _resting_on(self):
+        """(does the body touch the ground, does any leg part other than a foot)."""
+        d, model = self.world.d, self.world.m
+        geoms = np.unique(d.contact.geom[:d.ncon])
+        parts = geoms[model.geom_bodyid[geoms] != 0]                 # the robot's, not the ground's
+        body = model.geom_bodyid[parts] == self.world._trunk
+        return bool(body.any()), bool((~body & ~np.isin(parts, self.world._foot_geoms)).any())
+
     def _check_self_hit(self):
         """Do the joints, where they really are, have parts overlapping?  Looked at every 20 ms."""
         guard = getattr(getattr(self, "action_type", None), "guard", None)
@@ -201,13 +209,17 @@ class VenomWalkEnv(gym.Env):
         self._read_state()
         self.frames = self.frames[1:] + [self.observe(self)]
         terms = self.reward_fn(self)
-        if self.lie:                                # height: 0 on the belly, 1 stood up
-            up = min(max((self.clearance - LIE_HEIGHT) / (UP_HEIGHT - LIE_HEIGHT), 0.0), 1.0)
+        body_down, leg_down = self._resting_on()
+        if self.lie:        # up: belly off the floor, on the feet alone.  The height is the robot's choice
+            up = min(max((self.clearance - LIE_HEIGHT) / CLEAR, 0.0), 1.0) * (0.5 if leg_down else 1.0)
             if terms.get("speed", 0.0) > 0:         # sliding on the belly should not pay
                 terms["speed"] *= up
-            terms["height"] = up
+            terms["up"] = up
         fall_tilt = FALL_TILT + self.ground.fall_lean
-        fell = self.tilt > fall_tilt or self.clearance < 0.5 * self.z0
+        if self.strict:                             # no height rule: only the body must stay off the ground
+            fell = self.tilt > fall_tilt or (body_down and not self.lie)
+        else:
+            fell = self.tilt > fall_tilt or self.clearance < 0.5 * self.z0
         # parts overlapping in the measured pose, despite the guard on the commands: episode over
         if self.strict:
             self._check_self_hit()

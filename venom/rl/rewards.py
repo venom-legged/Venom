@@ -111,7 +111,7 @@ def effort(env):
 
 
 def stand(env):
-    """Only get up and keep still: step without a speed target (env.py adds the height term)."""
+    """Only get up and keep still: step without a speed target (env.py adds the "up" term)."""
     terms = step(env)
     del terms["speed"]
     terms["drift"] = -20.0 * (env.vx ** 2 + env.vy ** 2)
