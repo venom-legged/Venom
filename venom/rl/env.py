@@ -23,7 +23,7 @@ SPEED_WINDOW = 0.5          # s: per-step speed is so noisy that shaking in plac
 LIE_KNEE = 60.0             # deg IK: knees folded this far, the legs clear the floor and the belly rests on it
 LIE_HEIGHT = 0.043          # m: trunk height lying down
 CLEAR = 0.02                # m: the body this far above lying is off the floor.  Higher pays no more
-FALL_PENALTY = -30.0        # "nudge" runs: tipping over, dropping or hitting itself
+FALL_PENALTY = -30.0        # "nudge" runs: tipping over or hitting itself
 
 
 def open_joint_stops(model):
@@ -216,8 +216,8 @@ class VenomWalkEnv(gym.Env):
                 terms["speed"] *= up
             terms["up"] = up
         fall_tilt = FALL_TILT + self.ground.fall_lean
-        if self.strict:                             # no height rule: only the body must stay off the ground
-            fell = self.tilt > fall_tilt or (body_down and not self.lie)
+        if self.strict:     # no height rule: crawling is allowed, snagging on bumps is its own cost
+            fell = self.tilt > fall_tilt
         else:
             fell = self.tilt > fall_tilt or self.clearance < 0.5 * self.z0
         # parts overlapping in the measured pose, despite the guard on the commands: episode over
