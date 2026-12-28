@@ -63,6 +63,7 @@ class VenomWalkEnv(gym.Env):
         self.window = max(1, int(round(SPEED_WINDOW / self.period)))     # steps to average speed over
         # foot slip is sampled about every 20 ms, so a long step cannot hide a slide within it
         self._every, self._count = int(round(DT / self.world.dt)), 0
+        self._self_hit = False
         self._last_feet, self._slid = self._feet(), 0.0
         then = self.world.on_substep                # SimWorld films from this hook: keep it
         self._load, self._substeps, self.overload = 0.0, 0, 0.0
@@ -205,9 +206,12 @@ class VenomWalkEnv(gym.Env):
         fall_tilt = FALL_TILT + self.ground.fall_lean
         fell = self.tilt > fall_tilt or self.clearance < 0.5 * self.z0
         # parts overlapping in the measured pose, despite the guard on the commands: episode over
-        guard = getattr(self.action_type, "guard", None)
-        self_hit = self.lie and guard is not None and guard.penetrating(self.world.d.qpos)
+        if self.lie:
+            self._check_self_hit()
+        self_hit = self._self_hit
         fell = fell or self_hit
+        if self_hit:
+            terms["self_hit"] = -5.0                # on top of the fall
         if self.lie and fell:       # more than any run of penalties costs, so falling is never a way out
             terms["fall"] = FALL_PENALTY
         info = {"terms": terms, "distance": self.x - self.x0, "fell": fell, "self_hit": self_hit}
