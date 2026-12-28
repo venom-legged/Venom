@@ -7,7 +7,8 @@ penalties are squared: small errors are nearly free and large ones cost much mor
 differ a lot because the units do (rad, m/s): they are starting guesses, so check what each term
 actually costs in TensorBoard (reward_terms/...).
 
-Each reward builds on the one before:  simple -> straight -> step -> no_speed_limit.
+Each builds on an earlier one:  simple -> straight -> step -> no_speed_limit, forward, effort.
+Use `forward` for new experiments: `step` is nearly flat at standstill, so a run may never walk.
 
 To add one: write the function and register it in REWARDS."""
 import math

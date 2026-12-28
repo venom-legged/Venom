@@ -43,9 +43,12 @@ def main():
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--checkpoint-every", type=int, default=100_000, help="steps between saved copies")
     p.add_argument("--out", help="default: runs/<experiment>")
+    p.add_argument("--overwrite", action="store_true", help="replace the model already in --out")
     a = p.parse_args()
     cfg = EXPERIMENTS[a.experiment]
     out = a.out or os.path.join("runs", a.experiment)
+    if os.path.exists(os.path.join(out, "model.zip")) and not a.overwrite:
+        p.error(f"{out} already holds a model: give another --out, or --overwrite")
     env = make_vec_env(VenomWalkEnv, n_envs=a.envs, seed=a.seed, env_kwargs=cfg["env"], vec_env_cls=SubprocVecEnv)
     model = getattr(sb3, cfg["algo"])("MlpPolicy", env, seed=a.seed, device="cpu", verbose=1, **cfg["kwargs"])
     model.set_logger(configure(out, ["stdout", "csv", "tensorboard"]))

@@ -128,6 +128,7 @@ python3 -m venom.robot      # dynamic creep (CREEP_DYN)
 | [`venom/robot/`](venom/robot) | Robot code: gaits, inverse kinematics, servo and IMU drivers ([docs/robot.md](docs/robot.md), parts and wiring in [docs/hardware.md](docs/hardware.md)) |
 | [`venom/sim/`](venom/sim) | The MuJoCo twin as a library: physics, servo and IMU models, terrain, the robot model |
 | [`sim/`](sim) | Demos, keyboard driving, gait traces, tests and the sensitivity sweep, running the unmodified robot code ([sim/README.md](sim/README.md)) |
+| [`venom/rl/`](venom/rl) | Learned walking policies on the twin, simulation only ([venom/rl/README.md](venom/rl/README.md), [results](docs/rl-experiments.md)) |
 | [`tests/`](tests) | Unit tests and the golden-trace check |
 | [`model/`](model) | URDF, MJCF, whole-robot GLB / STL and the Fusion 360 CAD parts ([model/README.md](model/README.md)) |
 | [`site-tools/`](site-tools) | generators and cross-check for the website, which lives in [venom-web](https://github.com/venom-legged/venom-web) |

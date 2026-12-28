@@ -1,26 +1,51 @@
 # Reinforcement learning
 
-Task: walk forward at 0.08 m/s on flat ground without falling.
+Policies that walk the MuJoCo twin in one direction, trained with PPO. Simulation only.
+What was tried and what came out: [docs/rl-experiments.md](../../docs/rl-experiments.md).
+
+## Use
 
 ```shell
 pip install -e ".[rl]"
-python -m venom.rl.evaluate stand                 # baselines: stand, random
-python -m venom.rl.train ppo_joints --steps 2000000
-python -m venom.rl.evaluate ppo_joints --video walk.mp4
+
+python -m venom.rl.train ppo_forward --steps 3000000       # about 8 minutes on a 10-core Mac
+python -m venom.rl.evaluate ppo_forward --video walk.mp4
+python -m venom.rl.evaluate stand                          # baselines: stand, random
+tensorboard --logdir runs                                  # then open http://localhost:6006
 ```
 
-Training saves a copy every 100,000 steps in `runs/<experiment>/checkpoints/`. To try one:
-`python -m venom.rl.evaluate ppo_joints --model runs/ppo_joints/checkpoints/model_500000_steps.zip`
+Training writes `runs/<experiment>/`: the model, TensorBoard logs and a checkpoint every 100,000
+steps. It will not replace an existing model; give a new `--out`, or `--overwrite`. To run a
+checkpoint: `evaluate <experiment> --model runs/<experiment>/checkpoints/model_500000_steps.zip`.
 
-Progress in TensorBoard: `tensorboard --logdir runs`, then open <http://localhost:6006>.
-Repeating a run into the same folder mixes its curves and replaces its model; give it a new `--out`.
+## Measure
 
-| To change | Edit |
+```shell
+python -m venom.rl.study compare ppo_fast ppo_forward      # gait, torque and power side by side
+python -m venom.rl.study terrains ppo_general ppo_slope    # every kind of course
+python -m venom.rl.study harder ppo_general                # steeper and bumpier than training
+python -m venom.rl.study ablate                            # blank one input at a time
+python -m venom.rl.study clock ppo_fast                    # change the clock's cycle time
+python -m venom.rl.study gait ppo_fast                     # how the gait appeared, by checkpoint
+```
+
+Compare by distance, falls and these measures, not reward: reward functions differ in scale.
+Results vary a lot between seeds, so train several before believing a small difference.
+
+## Files
+
+| File | What is in it |
 |---|---|
-| Which combinations exist | `configs.py` |
-| What the 12 actions mean | `actions.py` |
-| What the policy sees | `observations.py` |
-| What it is rewarded for | `rewards.py` |
-| Hand-written policies | `policies.py` |
+| `configs.py` | the experiments, by name |
+| `env.py` | the episode loop: action, physics, observation, reward, fall |
+| `actions.py` | what the 12 numbers from the policy mean |
+| `observations.py` | what the policy sees |
+| `rewards.py` | what it is rewarded for |
+| `ground.py` | the kinds of ground: flat, rough, slope, courses |
+| `course.py` | the height profiles of the courses |
+| `terrain.py` | writing height fields into the MuJoCo model |
+| `collision.py` | keeps the full-range action from folding the robot into itself |
+| `policies.py` | trained and hand-written policies behind one `act()` |
+| `train.py`, `evaluate.py`, `study.py` | the command-line tools |
 
-Compare experiments by distance and falls, not reward: different reward functions are on different scales.
+To add an experiment, add an entry to `configs.py`. `tests/test_rl.py` steps every one of them.

@@ -1,5 +1,6 @@
 """Every policy has one method, act(observation) -> 12 numbers in [-1, 1], so a hand-written
 one and a trained one are evaluated the same way."""
+import os
 import numpy as np
 
 
@@ -22,6 +23,8 @@ class Trained:
     """A saved Stable-Baselines3 model, without exploration noise."""
     def __init__(self, path, algorithm):
         import stable_baselines3 as sb3
+        if not os.path.exists(path):
+            raise SystemExit(f"no model at {path}: train it with `python -m venom.rl.train <experiment>`")
         self.model = getattr(sb3, algorithm).load(path, device="cpu")
 
     def act(self, observation):

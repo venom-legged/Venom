@@ -4,11 +4,16 @@
     python -m venom.rl.study ablate                                 # blank one input at a time
     python -m venom.rl.study clock ppo_fast                         # other clock cycle times
     python -m venom.rl.study gait ppo_fast                          # through the saved checkpoints
+    python -m venom.rl.study terrains ppo_general ppo_slope         # every course, unseen layouts
+    python -m venom.rl.study harder ppo_general ppo_slope           # steeper and bumpier than training
 
 Policies run without exploration noise.  Each command prints a table and writes runs/study/*.json."""
 import argparse, json, math, os
 import numpy as np
+from venom.sim import model as vm
 from venom.sim import servo_spec
+from . import course as courses
+from . import terrain
 from .configs import EXPERIMENTS
 from .env import DT, VenomWalkEnv
 from .policies import Trained
@@ -161,16 +166,93 @@ def gait(name):
     return rows
 
 
+GROUND_ARGS = ("terrain", "rough", "slope", "course")
+# level: smooth slope deg, rough slope deg, bump height m, block height m (training: up to 20, 15, 0.04, 0.03)
+LEVELS = {"harder": (25.0, 20.0, 0.05, 0.04), "hardest": (30.0, 25.0, 0.06, 0.05)}
+
+
+class HardCourse(courses.Course):
+    """A course at a fixed, worst-case level: straight slopes hold the angle, bumps their full height."""
+    def __init__(self, model, seed, level):
+        super().__init__(model, seed)
+        self.seed, self.level = seed, level
+
+    def lay(self, kind, rng):
+        smooth_deg, rough_deg, bumps, blocks = self.level
+        rough = kind.startswith("rough")
+        most = rough_deg if rough else smooth_deg
+        x = self.x
+        knots = np.arange(courses.START, x[-1] + 0.6, 0.6)
+        sign = 1.0 if kind.endswith("incline") else -1.0
+        if kind.startswith("curved"):
+            deg = sign * np.interp(x, knots, rng.uniform(0.6 * most, most, len(knots)))
+        elif kind == "hills":
+            deg = np.interp(x, knots, most * rng.choice([-1.0, 1.0], len(knots)))
+        elif kind.endswith(("incline", "decline")):
+            deg = np.full_like(x, sign * most)
+        else:
+            deg = np.zeros_like(x)
+        deg = deg * np.clip((x - courses.START) / 0.15, 0, 1)
+        self.grade = np.tan(np.radians(deg))
+        self.profile = courses.BASE + np.cumsum(self.grade) * (x[1] - x[0])
+        self.heights = np.tile(self.profile, (len(self.y), 1))
+        if rough:                   # even seeds: bumps, odd: blocks
+            make, top = (vm.rough_heights, bumps) if self.seed % 2 == 0 else (vm.blocks_heights, blocks)
+            over = make(top, 500 + self.seed, terrain.SLOPE_LENGTH)
+            self.heights = self.heights + over * np.clip((x - courses.START) / 0.08, 0, 1)
+        terrain.lay(self.model, self.heights)
+
+
+def on_course(name, policy, kind, seeds, level=None):
+    """Mean distance, sideways drift and falls of one policy on one kind of course."""
+    env_args = {k: v for k, v in EXPERIMENTS[name]["env"].items() if k not in GROUND_ARGS}
+    runs = []
+    for seed in range(seeds):
+        env = VenomWalkEnv(course=(kind, seed), **env_args)
+        if level:
+            env.ground.course = HardCourse(env.world.m, seed, level)
+        obs, _ = env.reset(seed=seed)
+        done = False
+        while not done:
+            obs, _, fell, timeout, info = env.step(policy.act(obs))
+            done = fell or timeout
+        runs.append((100 * info["distance"], 100 * abs(env.y), fell))
+    distance, sideways, fell = map(np.array, zip(*runs))
+    return dict(distance_cm=float(distance.mean()), worst_cm=float(distance.min()),
+                sideways_cm=float(sideways.mean()), falls=int(fell.sum()))
+
+
+def terrains(names, levels=None):
+    """levels None: the training range, 5 layouts per kind.  Otherwise LEVELS, 6 layouts per kind."""
+    rows = {}
+    for name in names:
+        policy = load(name)
+        for label, level in (levels or {"training": None}).items():
+            kinds = [k for k in courses.KINDS if not (level and k == "flat")]
+            for kind in kinds:
+                r = rows[f"{name}/{label}/{kind}"] = on_course(name, policy, kind, 6 if level else 5, level)
+                print(f"{name:14} {label:9} {kind:15} {r['distance_cm']:4.0f} cm (worst {r['worst_cm']:4.0f})  "
+                      f"sideways {r['sideways_cm']:3.0f} cm  falls {r['falls']}", flush=True)
+            mean = np.mean([rows[f"{name}/{label}/{k}"]["distance_cm"] for k in kinds])
+            print(f"{name:14} {label:9} {'mean':15} {mean:4.0f} cm", flush=True)
+    return rows
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("what", choices=("compare", "ablate", "clock", "gait"))
+    p.add_argument("what", choices=("compare", "ablate", "clock", "gait", "terrains", "harder"))
     p.add_argument("names", nargs="*")
     p.add_argument("--save", help="file name under runs/study (default: the command)")
     a = p.parse_args()
     if a.what == "ablate":
         ablate()
         return
-    rows = compare(a.names) if a.what == "compare" else {"clock": clock, "gait": gait}[a.what](a.names[0])
+    if a.what != "compare" and not a.names:
+        p.error(f"{a.what} needs an experiment name")
+    if a.what in ("terrains", "harder"):
+        rows = terrains(a.names, LEVELS if a.what == "harder" else None)
+    else:
+        rows = compare(a.names) if a.what == "compare" else {"clock": clock, "gait": gait}[a.what](a.names[0])
     save(a.save or a.what, rows)
 
 

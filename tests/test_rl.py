@@ -78,7 +78,7 @@ def test_every_course_starts_standing_on_the_ground():
         for _ in range(25):
             _, _, fell, _, _ = env.step(np.zeros(12))
         assert not fell and 0.10 < env.clearance < 0.20, kind
-        ahead = env.course.height(2.0, 0.0) - courses.BASE
+        ahead = env.ground.height(2.0, 0.0) - courses.BASE
         if kind.endswith("decline"):
             assert ahead < -0.05, kind
         if kind.endswith("incline"):

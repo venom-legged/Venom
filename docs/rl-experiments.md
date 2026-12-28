@@ -12,13 +12,18 @@ differences as noise.
 For every new run: change one thing, compare on distance, turn, sideways drift, falls, clipped
 servo commands, foot sliding and torque (not reward), and watch the video.
 
-## TODO
+## Main findings
 
-- [x] B. What is the policy using? [Results](#b-what-is-the-policy-using)
-- [x] A. How much does a single run tell us? [Results](#a-how-much-does-a-single-run-tell-us)
-- [x] C. What does it need in order to learn? [Results](#c-what-does-it-need-in-order-to-learn)
-- [x] F. How does a gait appear? [Results](#f-how-does-a-gait-appear)
-- [x] C again with the `forward` reward, for the four runs that never walked
+- One policy walks on flat, sloped and rough ground without falling ([results](#results-all-terrains-ppo_general)).
+  Specialists still beat it on some of them.
+- Results vary widely between seeds: power by 1.6x, learning speed by 2.5x ([A](#a-how-much-does-a-single-run-tell-us)).
+- A flat-trained policy barely uses roll and pitch; training on mixed ground makes it use them
+  ([B](#b-what-is-the-policy-using)).
+- The clock, cos and previous actions are not needed to walk. With the `step` reward they seemed to
+  be, because those runs never found walking ([C](#c-what-does-it-need-in-order-to-learn)).
+- Rewards get exploited: rocking in place, dragging feet, flat-out servos ([lessons](#lessons-learned)).
+
+What to run next: [ideas](#ideas-to-run-next). How to run it: [venom/rl/README.md](../venom/rl/README.md).
 
 ## Common setup
 
@@ -228,6 +233,7 @@ Fixed worst-case angles and bump heights, past what `ppo_general` trained on:
 
 Measured with [venom/rl/study.py](../venom/rl/study.py), without exploration noise:
 `python -m venom.rl.study ablate | gait ppo_fast | clock ppo_fast | compare <names>`.
+The terrain tables: `study terrains <names>` and `study harder <names>`.
 
 ### A. How much does a single run tell us?
 
