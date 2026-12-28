@@ -71,20 +71,20 @@ EXPERIMENTS = {
                        kwargs=dict(learning_starts=10_000, policy_kwargs=dict(net_arch=[64, 64]))),
 }
 
-# Starting on the belly, commands nudged anywhere in the servos' travel, and no clock: nothing is free, standing up and any
-# rhythm have to be learned.  runs/<name>_rise, so the standing-start results stay as they were.
+# The full servo range and no clock.  Commands are nudged from the last one ("nudge": anywhere in the
+# servos' travel, at servo speed, never into itself).  ppo_stand_rise is the first milestone, getting
+# up from the belly; once that works, the walkers below start standing.  runs/<name>_nudge, so the
+# clocked, 17 degree results stay as they were.
 # The 15 cm/s walkers use "forward": without a clock, "step" never got them walking (docs)
-_RISE = ["ppo_joints", "ppo_straight", "ppo_step", "ppo_no_speed_limit", "ppo_real", "ppo_fast",
-         "ppo_fast_history1", "ppo_fast_history10", "ppo_fast_no_actions",
-         "ppo_rough", "ppo_slope", "ppo_slope_effort", "ppo_general"]
-for _name in _RISE:
+EXPERIMENTS["ppo_stand_rise"] = _ppo(action="nudge", start="lie", observation="no_clock",
+                                     reward="stand", free_tilt_deg=10.0)
+for _name in ["ppo_joints", "ppo_straight", "ppo_step", "ppo_no_speed_limit", "ppo_real", "ppo_fast",
+              "ppo_fast_history1", "ppo_fast_history10", "ppo_fast_no_actions",
+              "ppo_rough", "ppo_slope", "ppo_slope_effort", "ppo_general"]:
     _cfg = EXPERIMENTS[_name]
-    _env = dict(_cfg["env"], action="nudge", start="lie",
+    _env = dict(_cfg["env"], action="nudge",
                 observation="imu" if _name == "ppo_fast_no_actions" else "no_clock")
     if _name.startswith("ppo_fast"):
         _env["reward"] = "forward"
     _kwargs = _PPO if _cfg["kwargs"] is _PPO_FULL else _cfg["kwargs"]    # nudges need normal exploration
-    EXPERIMENTS[f"{_name}_rise"] = _ppo(_kwargs, **_env)
-# the first milestone: only stand up
-EXPERIMENTS["ppo_stand_rise"] = _ppo(action="nudge", start="lie", observation="no_clock",
-                                     reward="stand", free_tilt_deg=10.0)
+    EXPERIMENTS[f"{_name}_nudge"] = _ppo(_kwargs, **_env)

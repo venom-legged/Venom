@@ -23,7 +23,7 @@ SPEED_WINDOW = 0.5          # s: per-step speed is so noisy that shaking in plac
 LIE_KNEE = 60.0             # deg IK: knees folded this far, the legs clear the floor and the belly rests on it
 LIE_HEIGHT = 0.043          # m: trunk height lying down
 UP_HEIGHT = 0.13            # m: trunk height that counts as fully stood up (the standing pose is 0.163)
-FALL_PENALTY = -30.0        # lying starts: tipping over or hitting itself
+FALL_PENALTY = -30.0        # "nudge" runs: tipping over, dropping or hitting itself
 
 
 def open_joint_stops(model):
@@ -49,6 +49,9 @@ class VenomWalkEnv(gym.Env):
         #   start    "stand", or "lie": the episode begins on the belly, standing up has to be learned
         #            and is paid for (with action="full", a zero action then means stay lying)
         self.lie = start == "lie"
+        # "nudge" runs, lying or standing: the servos' whole travel, so self-collision ends the
+        # episode, and falls are penalised
+        self.strict = action == "nudge"
         self.ground = make_ground(terrain, rough, slope, course)
         self.record = record
         make = sim.SimWorld if record else sim.Physics
@@ -79,7 +82,7 @@ class VenomWalkEnv(gym.Env):
         self.action_type = ACTIONS[action](self.robot)
         self.action_type.period = self.period
         self.jerk_scale = getattr(self.action_type, "jerk_scale", 1.0)
-        if self.lie:                                # the runs that start lying down
+        if self.strict:
             open_joint_stops(self.world.m)          # the servo's travel is the only stop
         self.observe = OBSERVATIONS[observation]
         self.reward_fn = REWARDS[reward]
@@ -135,7 +138,7 @@ class VenomWalkEnv(gym.Env):
         if self._count < self._every:
             return
         self._count = 0
-        if self.lie:
+        if self.strict:
             self._check_self_hit()
         feet = self._feet()
         moved = np.linalg.norm(feet[:, :2] - self._last_feet[:, :2], axis=1)
@@ -206,13 +209,13 @@ class VenomWalkEnv(gym.Env):
         fall_tilt = FALL_TILT + self.ground.fall_lean
         fell = self.tilt > fall_tilt or self.clearance < 0.5 * self.z0
         # parts overlapping in the measured pose, despite the guard on the commands: episode over
-        if self.lie:
+        if self.strict:
             self._check_self_hit()
         self_hit = self._self_hit
         fell = fell or self_hit
         if self_hit:
             terms["self_hit"] = -5.0                # on top of the fall
-        if self.lie and fell:       # more than any run of penalties costs, so falling is never a way out
+        if self.strict and fell:       # more than any run of penalties costs, so falling is never a way out
             terms["fall"] = FALL_PENALTY
         info = {"terms": terms, "distance": self.x - self.x0, "fell": fell, "self_hit": self_hit}
         return self._obs(), float(sum(terms.values())), fell, self.steps >= self.max_steps, info
