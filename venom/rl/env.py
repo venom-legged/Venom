@@ -23,7 +23,7 @@ SPEED_WINDOW = 0.5          # s: per-step speed is so noisy that shaking in plac
 LIE_KNEE = 60.0             # deg IK: knees folded this far, the legs clear the floor and the belly rests on it
 LIE_HEIGHT = 0.043          # m: trunk height lying down
 CLEAR = 0.02                # m: the body this far above lying is off the floor.  Higher pays no more
-FALL_PENALTY = -30.0        # "nudge" runs: tipping over or hitting itself
+FALL_PENALTY = -30.0        # "nudge" runs: tipping, belly down or self-collision
 
 
 def open_joint_stops(model):
@@ -66,7 +66,7 @@ class VenomWalkEnv(gym.Env):
         self.window = max(1, int(round(SPEED_WINDOW / self.period)))     # steps to average speed over
         # foot slip is sampled about every 20 ms, so a long step cannot hide a slide within it
         self._every, self._count = int(round(DT / self.world.dt)), 0
-        self._self_hit = False
+        self._self_hit = self._belly_hit = False
         self._last_feet, self._slid = self._feet(), 0.0
         then = self.world.on_substep                # SimWorld films from this hook: keep it
         self._load, self._substeps, self.overload = 0.0, 0, 0.0
@@ -140,6 +140,7 @@ class VenomWalkEnv(gym.Env):
         self._count = 0
         if self.strict:
             self._check_self_hit()
+            self._belly_hit |= self._resting_on()[0]
         feet = self._feet()
         moved = np.linalg.norm(feet[:, :2] - self._last_feet[:, :2], axis=1)
         self._slid += float(moved[self._touching(feet)].sum())
@@ -194,7 +195,7 @@ class VenomWalkEnv(gym.Env):
         self._last_feet, self._slid, self._count = self._feet(), 0.0, 0
         start = self.world.d.time
         self._load, self._substeps = 0.0, 0
-        self._self_hit = False
+        self._self_hit = self._belly_hit = False
         sent = self.action_type.apply(action)       # writes the servos: takes 12 x write_ms
         self.prev_action, self.last_action = self.last_action, action if sent is None else sent
         self.new_collisions = getattr(self.action_type, "blocked", 0) - blocked
@@ -210,14 +211,15 @@ class VenomWalkEnv(gym.Env):
         self.frames = self.frames[1:] + [self.observe(self)]
         terms = self.reward_fn(self)
         body_down, leg_down = self._resting_on()
+        self._belly_hit |= body_down
         if self.lie:        # up: belly off the floor, on the feet alone.  The height is the robot's choice
             up = min(max((self.clearance - LIE_HEIGHT) / CLEAR, 0.0), 1.0) * (0.5 if leg_down else 1.0)
             if terms.get("speed", 0.0) > 0:         # sliding on the belly should not pay
                 terms["speed"] *= up
             terms["up"] = up
         fall_tilt = FALL_TILT + self.ground.fall_lean
-        if self.strict:     # no height rule: crawling is allowed, snagging on bumps is its own cost
-            fell = self.tilt > fall_tilt
+        if self.strict:     # no height rule: as low as it likes, but the body never on the ground
+            fell = self.tilt > fall_tilt or (self._belly_hit and not self.lie)     # lying starts on it
         else:
             fell = self.tilt > fall_tilt or self.clearance < 0.5 * self.z0
         # parts overlapping in the measured pose, despite the guard on the commands: episode over
