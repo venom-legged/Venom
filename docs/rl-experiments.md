@@ -424,3 +424,4 @@ it was reacting to it. Training on varied ground (`ppo_general`) did make the ti
 | Target speed of 20-25 cm/s | Where walking stops keeping up |
 | Full servo range with the action scale fixed | Whether the 17 deg limit costs better gaits |
 | SAC against PPO (`sac_joints`) | Whether an off-policy method needs fewer steps |
+| Speed up the open-loop gaits: shorter delays, same gait | A fair speed comparison with the policies (today the gaits are timed for the real robot, not for speed) |

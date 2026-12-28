@@ -1,0 +1,60 @@
+<!-- The observation ablation section, taken off learning.html to become its own page.
+     Data: venom-web/assets/rl/senses.json (export_rl.py senses). -->
+  <div class="sim-block" id="senses">
+    <div class="sim-head"><span class="step-tag">Ablation</span><h2>Observation ablation</h2>
+      <p>One observation of a trained policy is masked at test time, without retraining.</p></div>
+    <div class="rl-picks">
+      <fieldset id="se-cut"><legend>Ablated observation</legend>
+        <label><input type="radio" name="secut" value="nothing" checked> None</label>
+        <label><input type="radio" name="secut" value="roll and pitch"> Roll, pitch</label>
+        <label><input type="radio" name="secut" value="yaw"> Yaw</label>
+        <label><input type="radio" name="secut" value="actions (usual)"> Previous action</label>
+        <label><input type="radio" name="secut" value="clock (frozen)"> Phase</label>
+      </fieldset>
+      <fieldset id="se-who"><legend>Policy</legend>
+        <label><input type="radio" name="sewho" value="ppo_fast" checked> Flat-terrain policy</label>
+        <label><input type="radio" name="sewho" value="ppo_general"> Mixed-terrain policy</label>
+      </fieldset>
+    </div>
+    <div class="sim-lab rl-lab">
+      <div class="stage rl-stage" id="se-stage"><div class="msg">Loading replay…</div></div>
+      <div class="controls">
+        <div class="known-card"><b>Findings</b><ul id="se-find"></ul></div>
+        <div class="calc-hero">
+          <div class="calc-stat"><span>This rollout</span><b id="se-cm">—</b><em>per episode</em></div>
+          <div class="calc-stat"><span>Mean of 5 episodes</span><b id="se-avg">—</b><em id="se-pct">—</em></div>
+        </div>
+        <div class="rl-bars" id="se-bars"></div>
+      </div>
+    </div>
+    <div class="callout"><b>Ablation at test time differs from retraining.</b> Policies trained from scratch without phase or previous action still walk:
+      <div class="rl-bars" id="se-retrained"></div></div>
+  </div>
+
+<script type="module">
+/* ---- 5. senses ---- */
+const bar = (label, v, max, hot) => `<div class="rl-bar${hot ? " hot" : ""}"><span>${label}</span><i style="--w:${100 * v / max}%"></i><b>${v}</b></div>`;
+const CUTS = { nothing: "None", "roll and pitch": "Roll, pitch", yaw: "Yaw", "actions (usual)": "Prev. action", "clock (frozen)": "Phase" };
+
+lazy("#senses", async () => {
+  const d = await data("senses"), view = await createViewer($("#se-stage"));
+  function update() {
+    const cut = $('input[name="secut"]:checked').value, who = $('input[name="sewho"]:checked').value;
+    const all = d.blanked[who], it = all[cut], whole = all.nothing.cm;
+    view.show([it.run]);
+    setText($("#se-cm"), cm(it.run.cm)); setText($("#se-avg"), cm(it.cm)); setText($("#se-pct"), `${Math.round(100 * it.cm / whole)}% of baseline`);
+    $("#se-bars").innerHTML = Object.entries(CUTS).map(([k, label]) => bar(label, all[k].cm, 170, k === cut)).join("");
+    // findings, worked out from the numbers: what each input is worth to this policy
+    const loss = Object.entries(CUTS).filter(([k]) => k !== "nothing").map(([k, label]) => [label, Math.round(100 * (1 - all[k].cm / whole))]).sort((x, y) => y[1] - x[1]);
+    const list = (items) => items.map(([label, l]) => `${label} (−${l}%)`).join(", ");
+    const tilt = (p) => Math.round(100 * (1 - d.blanked[p]["roll and pitch"].cm / d.blanked[p].nothing.cm));
+    $("#se-find").innerHTML = [`Depends on: ${list(loss.filter(([, l]) => l > 20))}`, `Barely affected by: ${list(loss.filter(([, l]) => l <= 20))}`,
+      `Training on terrain raises the reliance on roll and pitch: −${tilt("ppo_general")}% against −${tilt("ppo_fast")}%`].map((x) => `<li>${x}</li>`).join("");
+  }
+  $$('input[name="secut"], input[name="sewho"]').forEach((r) => r.addEventListener("change", update));
+  const R = d.retrained, names = { ppo_forward: "Full observation", ppo_forward_no_clock: "No phase", ppo_forward_sine: "Sine only", ppo_forward_sine_history1: "Sine only, no stacking", ppo_forward_no_actions: "No prev. action" };
+  $("#se-retrained").innerHTML = Object.entries(names).map(([k, n]) => bar(n, R[k], 170, k === "ppo_forward")).join("");
+  update();
+});
+
+</script>
