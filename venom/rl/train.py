@@ -41,6 +41,7 @@ def main():
     p.add_argument("--steps", type=int, default=2_000_000)
     p.add_argument("--envs", type=int, default=8)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--log-std", type=float, help="initial exploration, in place of the config's log_std_init")
     p.add_argument("--checkpoint-every", type=int, default=100_000, help="steps between saved copies")
     p.add_argument("--out", help="default: runs/<experiment>")
     p.add_argument("--overwrite", action="store_true", help="replace the model already in --out")
@@ -50,7 +51,10 @@ def main():
     if os.path.exists(os.path.join(out, "model.zip")) and not a.overwrite:
         p.error(f"{out} already holds a model: give another --out, or --overwrite")
     env = make_vec_env(VenomWalkEnv, n_envs=a.envs, seed=a.seed, env_kwargs=cfg["env"], vec_env_cls=SubprocVecEnv)
-    model = getattr(sb3, cfg["algo"])("MlpPolicy", env, seed=a.seed, device="cpu", verbose=1, **cfg["kwargs"])
+    kwargs = cfg["kwargs"]
+    if a.log_std is not None:
+        kwargs = dict(kwargs, policy_kwargs=dict(kwargs["policy_kwargs"], log_std_init=a.log_std))
+    model = getattr(sb3, cfg["algo"])("MlpPolicy", env, seed=a.seed, device="cpu", verbose=1, **kwargs)
     model.set_logger(configure(out, ["stdout", "csv", "tensorboard"]))
     # the callback counts calls, and each call is one step in every env
     checkpoints = CheckpointCallback(max(a.checkpoint_every // a.envs, 1), os.path.join(out, "checkpoints"), "model")
