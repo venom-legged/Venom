@@ -23,6 +23,15 @@ SPEED_WINDOW = 0.5          # s: per-step speed is so noisy that shaking in plac
 LIE_KNEE = 60.0             # deg IK: knees folded this far, the legs clear the floor and the belly rests on it
 LIE_HEIGHT = 0.043          # m: trunk height lying down
 UP_HEIGHT = 0.13            # m: trunk height that counts as fully stood up (the standing pose is 0.163)
+FALL_PENALTY = -30.0        # lying starts: tipping over or hitting itself
+
+
+def open_joint_stops(model):
+    """Widen the sim model's yaw and knee stops, which are narrower than the servos' 180 degrees."""
+    for j in range(model.njnt):
+        name = model.joint(j).name
+        if name.startswith(("yaw_", "femur_", "knee_")):
+            model.jnt_range[j] = math.radians(-200), math.radians(200)
 
 
 class VenomWalkEnv(gym.Env):
@@ -67,6 +76,10 @@ class VenomWalkEnv(gym.Env):
             self._sample_feet()
         self.world.on_substep = on_substep
         self.action_type = ACTIONS[action](self.robot)
+        self.action_type.period = self.period
+        self.jerk_scale = getattr(self.action_type, "jerk_scale", 1.0)
+        if self.lie:                                # the runs that start lying down
+            open_joint_stops(self.world.m)          # the servo's travel is the only stop
         self.observe = OBSERVATIONS[observation]
         self.reward_fn = REWARDS[reward]
         self.history, self.clock_period = history, clock_period
@@ -121,10 +134,18 @@ class VenomWalkEnv(gym.Env):
         if self._count < self._every:
             return
         self._count = 0
+        if self.lie:
+            self._check_self_hit()
         feet = self._feet()
         moved = np.linalg.norm(feet[:, :2] - self._last_feet[:, :2], axis=1)
         self._slid += float(moved[self._touching(feet)].sum())
         self._last_feet = feet
+
+    def _check_self_hit(self):
+        """Do the joints, where they really are, have parts overlapping?  Looked at every 20 ms."""
+        guard = getattr(getattr(self, "action_type", None), "guard", None)
+        if guard is not None and not self._self_hit:
+            self._self_hit = guard.penetrating(self.world.d.qpos)
 
     def _obs(self):
         return np.concatenate(self.frames).astype(np.float32)
@@ -161,6 +182,7 @@ class VenomWalkEnv(gym.Env):
         self._last_feet, self._slid, self._count = self._feet(), 0.0, 0
         start = self.world.d.time
         self._load, self._substeps = 0.0, 0
+        self._self_hit = False
         sent = self.action_type.apply(action)       # writes the servos: takes 12 x write_ms
         self.prev_action, self.last_action = self.last_action, action if sent is None else sent
         self.new_collisions = getattr(self.action_type, "blocked", 0) - blocked
@@ -182,7 +204,13 @@ class VenomWalkEnv(gym.Env):
             terms["height"] = up
         fall_tilt = FALL_TILT + self.ground.fall_lean
         fell = self.tilt > fall_tilt or self.clearance < 0.5 * self.z0
-        info = {"terms": terms, "distance": self.x - self.x0, "fell": fell}
+        # parts overlapping in the measured pose, despite the guard on the commands: episode over
+        guard = getattr(self.action_type, "guard", None)
+        self_hit = self.lie and guard is not None and guard.penetrating(self.world.d.qpos)
+        fell = fell or self_hit
+        if self.lie and fell:       # more than any run of penalties costs, so falling is never a way out
+            terms["fall"] = FALL_PENALTY
+        info = {"terms": terms, "distance": self.x - self.x0, "fell": fell, "self_hit": self_hit}
         return self._obs(), float(sum(terms.values())), fell, self.steps >= self.max_steps, info
 
     def close(self):

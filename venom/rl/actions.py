@@ -68,4 +68,33 @@ class FullRange:
         return ((self.sent - self.stand) / self.UNIT).ravel()
 
 
-ACTIONS = {"joints": JointOffsets, "feet": FootOffsets, "full": FullRange}
+class Nudge(FullRange):
+    """The servos' whole travel, moved a little at a time: each command turns by at most
+    action x SPEED x the step length from the last one, so zero holds still and the pose sent is
+    close to the pose the servos are really in.  A leg whose move would make parts touch holds."""
+    SPEED = 300.0                                   # deg/s: under the AX-12A's 354 with no load
+    MAX_MOVE = 8.0                                  # deg per command, however long the step
+    UNIT = np.degrees(1.0)                          # observations: radians from the starting pose
+    jerk_scale = np.degrees(1.0) / np.degrees(JointOffsets.LIMIT)   # penalty as for JointOffsets
+    period = 0.02                                   # s, set by the env
+
+    def reset(self):
+        super().reset()
+        if self.guard is None:
+            self.guard = SelfCollision(self.robot.hw.world.m, self.stand, strict=True)
+
+    def apply(self, action):
+        move = min(self.SPEED * self.period, self.MAX_MOVE) * action.reshape(4, 3)
+        target = np.clip(self.sent + move, self.low, self.high)
+        for leg in range(4):                        # one at a time, so one bad leg holds only itself
+            pose = self.sent.copy()
+            pose[leg] = target[leg]
+            if self.guard.sweeps(self.sent, pose):
+                self.blocked += 1
+            else:
+                self.sent = pose
+        self.robot.set_joint_targets(self.sent)
+        return ((self.sent - self.stand) / self.UNIT).ravel()
+
+
+ACTIONS = {"joints": JointOffsets, "feet": FootOffsets, "full": FullRange, "nudge": Nudge}

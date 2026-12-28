@@ -31,6 +31,7 @@ class EpisodeStats(BaseCallback):
                     self.logger.record_mean(f"reward_terms/{k}", v / steps)
                 self.logger.record_mean("walk/distance_m", float(info["distance"]))
                 self.logger.record_mean("walk/fall_rate", float(np.float32(info["fell"])))
+                self.logger.record_mean("walk/self_hit_rate", float(info["self_hit"]))
                 self.sums[i] = {}
         return True
 

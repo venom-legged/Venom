@@ -35,7 +35,7 @@ def simple(env):
 
         # Move smoothly: the change in each of the 12 actions since the previous step, squared
         # and summed.  Protects the servos from twitching.
-        "jerk": -0.02 * float(((env.last_action - env.prev_action) ** 2).sum()),
+        "jerk": -0.02 * float((((env.last_action - env.prev_action) * env.jerk_scale) ** 2).sum()),
     }
 
 
