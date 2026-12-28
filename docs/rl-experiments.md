@@ -14,58 +14,11 @@ servo commands, foot sliding and torque (not reward), and watch the video.
 
 ## TODO
 
-Focus: understanding what the policies do and why. PPO only. In this order.
-
-### [ ] B. What is the policy using? (no retraining, minutes)
-
-**Question:** does the policy react to its sensors, or mostly replay a rhythm from the clock?
-
-- Take `ppo_fast` (flat and rough ground) and `ppo_general` (mixed courses).
-- Blank one input at a time in all 3 frames: roll and pitch, yaw, the previous actions, the clock
-  (frozen). Each frame is: roll, pitch, yaw, 12 previous actions, sin, cos.
-- Roll, pitch and yaw blanked means reading zero. For the previous actions, also try their average
-  over a normal episode, since all zeros is something the policy rarely saw.
-- Measure distance, turn, sideways drift and falls, 5 episodes each, against nothing blanked.
-
-**Guess (not tested):** `ppo_fast` on flat ground hardly uses roll and pitch.
-
-### [ ] A. How much does a single run tell us? (under an hour)
-
-**Question:** how much do results change with the seed alone?
-
-- Train `ppo_fast` with seeds 1-4, 3M steps, one after another (`--seed 1 --out runs/ppo_fast_seed1`).
-  The existing run is seed 0.
-- Report the mean and spread of distance, turn, sideways drift, torque and foot sliding.
-- A difference smaller than this spread, in C or in the results below, is not evidence.
-
-### [ ] C. What does it need in order to learn? (retraining, 3M steps each)
-
-Each is `ppo_fast` with one change. Compare final walking and how fast the reward rises.
-
-| Run | Change | Needs |
-|---|---|---|
-| No clock | `observation="no_clock"` | a config entry |
-| 1 frame of history | `history=1` | a config entry |
-| 10 frames of history | `history=10` | a config entry |
-| No previous actions | drop the 12 actions from the input | a new observation |
-
-See also section 1 below (clock, and sine only against sine and cosine).
-
-### [ ] F. How does a gait appear? (no retraining)
-
-**Question:** what does the policy learn first on the way from flailing to walking?
-
-- Use the checkpoints saved every 100k steps (`runs/<experiment>/checkpoints/`), starting with
-  `ppo_fast`.
-- For each one, measure distance, falls, foot sliding, time each foot is off the ground and body
-  tilt, without exploration noise.
-- Plot them against training steps, and make one video that steps through the checkpoints, with a
-  foot-contact chart showing which feet are down when.
-- Look for: the order in which staying up, moving forward, lifting feet and going straight appear,
-  and whether the gait changes gradually or switches suddenly.
-
-The first 100k steps may hold much of the change; if so, retrain with more frequent checkpoints
-(`--checkpoint-every`).
+- [x] B. What is the policy using? [Results](#b-what-is-the-policy-using)
+- [x] A. How much does a single run tell us? [Results](#a-how-much-does-a-single-run-tell-us)
+- [x] C. What does it need in order to learn? [Results](#c-what-does-it-need-in-order-to-learn)
+- [x] F. How does a gait appear? [Results](#f-how-does-a-gait-appear)
+- [x] C again with the `forward` reward, for the four runs that never walked
 
 ## Common setup
 
@@ -271,6 +224,117 @@ Fixed worst-case angles and bump heights, past what `ppo_general` trained on:
 - On the hardest rough level ground, `ppo_rough` is clearly best (131 against 98 cm).
 - Mixed training gave the best average, not the best policy on each terrain. All one seed each.
 
+## Results: understanding the policies
+
+Measured with [venom/rl/study.py](../venom/rl/study.py), without exploration noise:
+`python -m venom.rl.study ablate | gait ppo_fast | clock ppo_fast | compare <names>`.
+
+### A. How much does a single run tell us?
+
+`ppo_fast` trained 5 times, only the seed changed (seed 0 is the original).
+
+| Seed | Distance (cm) | Turned (deg) | Sideways (cm) | Slid (cm) | Tilt (deg) | RMS torque (N·m) | At limit | Power (W) | Reached 1 m at |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 152 | 0.4 | 1.2 | 33 | 3.0 | 0.34 | 2.4% | 2.8 | 0.52M |
+| 1 | 152 | 3.6 | 3.2 | 34 | 4.0 | 0.40 | 5.9% | 4.2 | 0.38M |
+| 2 | 151 | 2.0 | 6.6 | 36 | 3.0 | 0.39 | 3.5% | 3.3 | 0.21M |
+| 3 | 152 | 1.3 | 2.7 | 36 | 2.7 | 0.43 | 5.1% | 4.6 | 0.20M |
+| 4 | 151 | 5.9 | 13 | 34 | 2.3 | 0.41 | 5.0% | 3.9 | 0.31M |
+
+- Distance and foot sliding repeat closely. Distance is pinned by the 15 cm/s target.
+- **Power varies 2.8-4.6 W, sideways drift 1-13 cm, learning speed by 2.5x, from the seed alone.**
+- So some differences reported above are not evidence: `ppo_general` using more torque and power
+  than `ppo_fast`, and drifting more, is within or close to this spread. Seed 0, the usual
+  reference, happens to be the most efficient.
+
+### B. What is the policy using?
+
+One input blanked at a time in all stacked frames. 10 s distance in cm.
+
+| Input blanked | `ppo_fast` flat | rough | incline | rough incline | `ppo_general` flat | rough | incline | rough incline |
+|---|---|---|---|---|---|---|---|---|
+| nothing | 152 | 98 | 132 | 126 | 156 | 155 | 155 | 149 |
+| roll and pitch | 139 | 83 | 132 | 130 | 92 | 87 | 91 | 96 |
+| yaw | 144 | 103 | 127 | 102 | 152 | 145 | 158 | 151 |
+| all IMU | 122 | 91 | 115 | 111 | 62 | 56 | 59 | 60 |
+| previous actions (zero) | 94 | 66 | 79 | 80 | 21 | 24 | 23 | 22 |
+| clock (frozen) | 49 | 23 | 41 | 40 | 115 | 108 | 119 | 121 |
+
+The rough and sloped grounds are one layout each. No falls in any case.
+
+- **`ppo_fast` hardly uses roll and pitch.** Across all 5 seeds on flat ground, blanking them costs
+  only 9-13 cm.
+- **`ppo_general` does use them:** it loses about 40% without them. Mixed terrain taught it to
+  react to tilt.
+- **Yaw is what holds the heading.** Without it distance barely changes, but the robot turns
+  (21 deg for `ppo_fast`, 33 deg for `ppo_general`, flat ground).
+- **How much a policy leans on the clock or the previous actions depends on the seed.** `ppo_fast`
+  on flat, by seed: clock frozen 49, 6, 170, 117, 6 cm; previous actions zero 94, 112, 49, 16, 47 cm.
+- A blanked input is something the policy never saw, so a large drop can mean confusion rather
+  than need. C tests need properly.
+
+### C. What does it need in order to learn?
+
+Each is `ppo_fast` (`step` reward) with one change, 3M steps, **one seed each**.
+
+| Run | Input per frame x frames | Distance (cm) | Reached 1 m at |
+|---|---|---|---|
+| `ppo_fast` (5 seeds) | 17 x 3 | 151-152 | 0.20-0.52M |
+| `ppo_fast_history1` | 17 x 1 | 147 | 0.38M |
+| `ppo_fast_history10` | 17 x 10 | 151 | 0.20M |
+| `ppo_fast_no_clock` | 15 x 3 | 5 | never |
+| `ppo_fast_sine` (no cos) | 16 x 3 | 8 | never |
+| `ppo_fast_sine_history1` | 16 x 1 | 2 | never |
+| `ppo_fast_no_actions` | 5 x 3 | 3 | never |
+
+- **History makes no measurable difference:** 1, 3 and 10 frames are all within the seed spread.
+- **Four runs stood still**, so they were run again with the `forward` reward, which pays from the
+  first cm/s (one seed each):
+
+| Run (`forward` reward) | Distance (cm) | Sideways (cm) | Power (W) | Step-time variation | Reached 1 m at |
+|---|---|---|---|---|---|
+| `ppo_forward` (control) | 157 | 2 | 4.4 | 36% | 0.16M |
+| `ppo_forward_no_clock` | 155 | 1 | 4.9 | 5% | 0.16M |
+| `ppo_forward_sine` | 160 | 7 | 5.1 | 4% | 0.16M |
+| `ppo_forward_sine_history1` | 154 | 9 | 5.2 | 6% | 0.29M |
+| `ppo_forward_no_actions` | 158 | 5 | 2.6 | 43% | 0.39M |
+
+- **All four walk.** The failures above were the reward, not the missing input. The clock, cos and
+  the previous actions are each not needed to walk at 15 cm/s on flat ground.
+- Sine only with 1 frame also walks, though sin alone does not fix the clock phase.
+- The no-clock and sine-only policies stepped much more evenly (4-6% against 36-43%). One seed
+  each; worth repeating before believing it.
+- Dropping inputs may slow learning (sine with 1 frame, no previous actions), but the gap is within
+  the 2.5x spread between seeds.
+
+### F. How does a gait appear?
+
+`ppo_fast`, every saved checkpoint, 3 episodes each.
+
+| Steps | 100-400k | 500k | 600k | 800k | 1.4M | 2.0M | 3.0M |
+|---|---|---|---|---|---|---|---|
+| Distance (cm) | 1-3 | 92 | 137 | 153 | 155 | 151 | 152 |
+| Feet slid (cm) | 3-21 | 106 | 112 | 108 | 70 | 49 | 32 |
+| RMS torque (N·m) | 0.30-0.37 | 0.51 | 0.53 | 0.56 | 0.47 | 0.48 | 0.35 |
+
+- Walking appears suddenly, between 400k and 500k steps, and is at full speed by 800k.
+- The other 2M steps tidy it: sliding falls by two thirds and torque by a third.
+- Before it walks, one foot is held in the air the whole time.
+- This is one seed; others start walking 2.5x earlier.
+
+### Clock speed
+
+The trained `ppo_fast` with a different clock cycle, no retraining.
+
+| Cycle (s) | 2.0 | 1.5 | 1.2 | 1.0 (trained) | 0.8 | 0.65 | 0.5 |
+|---|---|---|---|---|---|---|---|
+| Distance in 10 s (cm) | 77 | 103 | 129 | 152 | 185 | 210 | 242 |
+| Sideways (cm) | 2 | 1 | 1 | 1 | 1 | 20 | 41 |
+| At the servo's limit | 0.8% | 1.2% | 1.8% | 2.4% | 3.6% | 4.4% | 8.5% |
+| Power (W) | 1.2 | 1.7 | 2.2 | 2.8 | 3.8 | 4.9 | 6.5 |
+
+The clock works as a speed control from about 0.8 to 2 s. No falls.
+
 ## Lessons learned
 
 ### The policy rocked in place instead of walking (2026-12-28, `ppo_rough`)
@@ -292,6 +356,25 @@ per episode at 860k steps.
 - Distance should match the speed reward. A high speed reward with little distance is a loophole.
 - For any reward term, ask what back-and-forth motion earns. It should be nothing.
 
+### One run is not a result (2026-12-28)
+
+Five seeds of one configuration differed by 1.6x in power and 2.5x in learning speed, and relied on
+the clock to completely different degrees. Run several seeds before comparing anything but large
+effects, and do not explain a behaviour from one trained policy.
+
+### A reward that is flat at the start looks like a missing input (2026-12-28)
+
+With the `step` reward, removing the clock, cos or previous actions gave a policy that stood still,
+which looked like proof the input was needed. With `forward` all of them walked. The bell curve
+scores standing 0.02 and 1 cm/s barely more, so whether a run finds walking depends on luck in
+exploration. Use `forward` for new experiments, and before concluding something cannot be learned,
+check that the reward leads there.
+
+### A flat-trained policy was barely balancing
+
+`ppo_fast` walks almost as well with roll and pitch blanked. Coping with rough ground did not mean
+it was reacting to it. Training on varied ground (`ppo_general`) did make the tilt input matter.
+
 ### Other loopholes and limits
 
 - Speed measured over one step could be earned by shaking in place, hence the 0.5 s average.
@@ -300,52 +383,13 @@ per episode at 860k steps.
   torque limit 58% of the time. The sim allows that indefinitely; real servos would not. Check
   torque use, not only distance.
 
-## 1. Clock vs no clock (speed control and rhythm)
+## Clock vs no clock, sine vs sine and cosine
 
-**Questions**
-
-- Is the clock needed for fast walking with the current reward?
-- Does it give a steadier, more regular gait?
-- Does it work as a speed control, and can a policy without it be commanded some other way?
-
-**What we know** (one training run each, flat ground, sim)
-
-- At 8 cm/s with the `simple` reward, `ppo_no_clock` walked as far as `ppo_joints` (65 cm in 10 s).
-  It drifted sideways more and turned less; neither is penalised by that reward.
-- Changing the clock cycle of the trained `ppo_fast` policy, without retraining, changes its speed:
-
-| Clock cycle (s) | 2.0 | 1.5 | 1.2 | 1.0 (trained) | 0.8 | 0.65 | 0.5 |
-|---|---|---|---|---|---|---|---|
-| Speed (cm/s) | 7.6 | 10.3 | 12.9 | 15.2 | 18.6 | 21.1 | 24.9 |
-
-  No falls; up to 8° of turn in 10 s. Tilt and foot sliding were not measured.
-
-**To run**
-
-- `ppo_fast` without the clock (new entry in `venom/rl/configs.py`:
-  `ppo_fast` plus `observation="no_clock"`).
-- Compare with `ppo_fast`: speed, foot sliding, time each foot is off the ground, body tilt, and
-  how regular the steps are (lifts per second per leg, and its variation).
-- For the clock policy, repeat the cycle sweep and add tilt and sliding.
-
-**Still missing:** `evaluate` does not report foot sliding, lift timing or tilt.
-
-### 1b. Sine only vs sine and cosine
-
-**Question:** does the policy need cos, or can it work out the clock phase from sin alone?
-
-**Why it might not:** one sin value fits two points in the cycle, but the 3 stacked frames show
-whether sin is rising or falling, and the clock has no noise.
-
-**To run**
-
-- A new observation in `venom/rl/observations.py`: `with_clock` without the cos input (16 numbers
-  per frame), with an experiment that is `ppo_fast` plus that observation.
-- Compare with `ppo_fast` on the measures above, and on how quickly the reward rises in
-  TensorBoard, since learning speed is where a difference is most likely to show.
-- Optionally also with `history=1`, where sin alone cannot tell the two points apart.
-
-**Expectation (not tested):** little or no difference with 3 frames.
+- **The clock is not needed** to walk: without it, `forward` reaches 155 cm, the same as with it.
+- **Cos is not needed** either.
+- With the `step` reward both looked essential, because those runs never found walking.
+- A clock still gives something the others do not: changing its cycle sets the speed (table above).
+- Not yet known: whether the clock matters on rough ground and slopes.
 
 ## Ideas to run next
 
@@ -368,8 +412,9 @@ whether sin is rising or falling, and the clock has no noise.
 | Forward, sideways and turn commands as input | A robot that can be steered |
 | Longer observation history | Whether it can sense the ground better while blind |
 | Torque penalty, starting from `ppo_general` | Less power and servo strain |
+| No clock on rough ground and slopes | Whether the clock matters once the ground varies |
 | Steps and stairs | Where blind walking stops working |
-| Several seeds of one configuration | How much of the differences is luck |
+| Several seeds of the key comparisons (`ppo_general` against `ppo_slope`) | Which differences are real |
 | Target speed of 20-25 cm/s | Where walking stops keeping up |
 | Full servo range with the action scale fixed | Whether the 17 deg limit costs better gaits |
 | SAC against PPO (`sac_joints`) | Whether an off-policy method needs fewer steps |

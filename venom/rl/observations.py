@@ -22,4 +22,14 @@ def no_clock(env):
     return np.concatenate([_imu(env), env.last_action])
 
 
-OBSERVATIONS = {"clock": with_clock, "no_clock": no_clock}
+def sine_only(env):
+    """with_clock without the cos input: 16 numbers."""
+    return with_clock(env)[:-1]
+
+
+def no_actions(env):
+    """with_clock without the previous action: 5 numbers."""
+    return np.concatenate([_imu(env), with_clock(env)[-2:]])
+
+
+OBSERVATIONS = {"clock": with_clock, "no_clock": no_clock, "sine_only": sine_only, "no_actions": no_actions}

@@ -39,6 +39,24 @@ EXPERIMENTS = {
     "ppo_general": dict(env=dict(reward="forward", target_speed=0.15, free_tilt_deg=10.0, course="mixed"),
                         algo="PPO", kwargs=dict(_PPO, policy_kwargs=dict(net_arch=[128, 128], log_std_init=-0.9))),
     "ppo_step": dict(env=dict(reward="step"), algo="PPO", kwargs=_PPO),
+    # what does a policy need in order to learn?  Each is ppo_fast with one change
+    **{name: dict(env=dict(reward="step", target_speed=0.15, **change), algo="PPO", kwargs=_PPO) for name, change in {
+        "ppo_fast_no_clock": dict(observation="no_clock"),
+        "ppo_fast_sine": dict(observation="sine_only"),
+        "ppo_fast_history1": dict(history=1),
+        "ppo_fast_history10": dict(history=10),
+        "ppo_fast_sine_history1": dict(observation="sine_only", history=1),
+        "ppo_fast_no_actions": dict(observation="no_actions"),
+    }.items()},
+    # the four above that never walked, again with the "forward" reward, which pays from the first
+    # cm/s (step's bell curve is nearly flat at standstill).  ppo_forward is the control
+    **{name: dict(env=dict(reward="forward", target_speed=0.15, **change), algo="PPO", kwargs=_PPO) for name, change in {
+        "ppo_forward": {},
+        "ppo_forward_no_clock": dict(observation="no_clock"),
+        "ppo_forward_sine": dict(observation="sine_only"),
+        "ppo_forward_sine_history1": dict(observation="sine_only", history=1),
+        "ppo_forward_no_actions": dict(observation="no_actions"),
+    }.items()},
     "sac_joints":   dict(env=dict(action="joints"), algo="SAC",
                          kwargs=dict(learning_starts=10_000, policy_kwargs=dict(net_arch=[64, 64]))),
 }
