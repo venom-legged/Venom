@@ -83,16 +83,21 @@ class Nudge(FullRange):
         super().reset()                             # sent = the pose the episode starts in
         if self.nominal is not None:
             self.stand = self.nominal               # observations are still measured from here
+        self.clear = None
         if self.guard is None:
             self.guard = SelfCollision(self.robot.hw.world.m, self.stand, strict=True)
 
     def apply(self, action):
         move = min(self.SPEED * self.period, self.MAX_MOVE) * action.reshape(4, 3)
         target = np.clip(self.sent + move, self.low, self.high)
+        if self.clear is None:      # every accepted pose is clear, so this is asked once an episode
+            self.clear = not self.guard.touching(self.sent)
+        # from a clear pose, moving one leg can only change that leg's pairs
+        clear = self.clear
         for leg in range(4):                        # one at a time, so one bad leg holds only itself
             pose = self.sent.copy()
             pose[leg] = target[leg]
-            if self.guard.sweeps(self.sent, pose):
+            if self.guard.sweeps(self.sent, pose, leg if clear else None):
                 self.blocked += 1
             else:
                 self.sent = pose

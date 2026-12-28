@@ -35,6 +35,10 @@ class SelfCollision:
                  if self._can_touch(la, na, lb, nb) or (strict and na and na == nb and {la, lb} == {"femur", "tibia"})]
         self.pairs = np.array(pairs)
         self.rbound = model.geom_rbound[self.pairs].sum(1)
+        # each part's box in its own frame, for a cheap test before the exact distance
+        self.centre, self.half = model.geom_aabb[:, :3].copy(), model.geom_aabb[:, 3:].copy()
+        links = [(mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, b) or "world").partition("_")[2] for b in model.geom_bodyid]
+        self.of_leg = np.array([[vm.LEG_NAMES[l] in (links[a], links[b]) for a, b in self.pairs] for l in range(4)])
         # pairs joined by design touch at `stand`; for the measured pose they are those that overlap
         self.joined = np.zeros(len(self.pairs), bool)
         self.joined[self._hits(stand, 0.0, self.joined)] = True
@@ -52,36 +56,55 @@ class SelfCollision:
         """Indices of the part pairs closer than the margin at this pose (IK deg, 4 x 3)."""
         return self._hits(angles, self.margin, self.ignored)
 
-    def sweeps(self, start, end):
+    def sweeps(self, start, end, leg=None):
         """True if anything touches on the way from one command to the next, all servos turning at
         the same speed, so those with less far to go arrive first."""
+        # leg: only this one moves, from a pose already clear, so only its pairs can change
         move = end - start
-        n = max(1, int(math.ceil(np.abs(move).max() / PATH_STEP)))
         reach = np.abs(move).max()
-        return any(self.touching(start + np.clip(move, -reach * k / n, reach * k / n)) for k in range(1, n + 1))
+        n = max(1, int(math.ceil(reach / PATH_STEP)))
+        skip = self.ignored if leg is None else self.ignored | ~self.of_leg[leg]
+        return any(self._hits(start + np.clip(move, -reach * k / n, reach * k / n), self.margin, skip, first=True)
+                   for k in range(1, n + 1))
 
     def penetrating(self, qpos):
         """True if parts overlap at the pose the joints are really in (the model's qpos)."""
         q = self.d.qpos
         q[:] = qpos
         q[:7] = 0, 0, 1, 1, 0, 0, 0
-        return bool(self._gaps(0.0, self.joined))
+        return bool(self._gaps(0.0, self.joined, first=True))
 
-    def _hits(self, angles, margin, skip):
+    def _hits(self, angles, margin, skip, first=False):
         q = self.d.qpos
         q[:7] = 0, 0, 1, 1, 0, 0, 0                                # well clear of the floor
         for leg in range(4):
             for j in range(3):
                 q[self.adr[leg][j]] = math.radians(angles[leg][j] + calibration.JOINT_OFFSET[j])
-        return self._gaps(margin, skip)
+        return self._gaps(margin, skip, first)
 
-    def _gaps(self, margin, skip):
+    def _boxes_near(self, i, margin):
+        """Of the pairs `i`, those whose boxes are within the margin along all six face directions.
+        The others cannot be closer than the margin, so their exact distance need not be found."""
+        a, b = self.pairs[i, 0], self.pairs[i, 1]
+        ra = self.d.geom_xmat[a].reshape(-1, 3, 3)
+        rb = self.d.geom_xmat[b].reshape(-1, 3, 3)
+        between = (self.d.geom_xpos[b] + np.einsum("nij,nj->ni", rb, self.centre[b])
+                   - self.d.geom_xpos[a] - np.einsum("nij,nj->ni", ra, self.centre[a]))
+        cos = np.abs(np.matmul(ra.transpose(0, 2, 1), rb))           # a's axes against b's
+        gap_a = np.abs(np.einsum("nij,ni->nj", ra, between)) - self.half[a] - np.einsum("nij,nj->ni", cos, self.half[b])
+        gap_b = np.abs(np.einsum("nij,ni->nj", rb, between)) - self.half[b] - np.einsum("nij,ni->nj", cos, self.half[a])
+        return i[np.maximum(gap_a.max(1), gap_b.max(1)) <= margin + 1e-6]
+
+    def _gaps(self, margin, skip, first=False):
         mujoco.mj_kinematics(self.m, self.d)
         p = self.d.geom_xpos
         gap = np.linalg.norm(p[self.pairs[:, 0]] - p[self.pairs[:, 1]], axis=1)
         hits = []
-        for i in np.nonzero((gap < self.rbound + margin) & ~skip)[0]:   # bounding spheres first: cheap
+        near = np.nonzero((gap < self.rbound + margin) & ~skip)[0]      # bounding spheres first: cheap
+        for i in self._boxes_near(near, margin) if len(near) else near:  # then boxes
             a, b = self.pairs[i]
             if mujoco.mj_geomDistance(self.m, self.d, int(a), int(b), max(margin, 1e-4), None) < margin:
                 hits.append(i)
+                if first:
+                    break
         return hits

@@ -69,6 +69,7 @@ class VenomWalkEnv(gym.Env):
         # foot slip is sampled about every 20 ms, so a long step cannot hide a slide within it
         self._every, self._count = int(round(DT / self.world.dt)), 0
         self._self_hit = self._belly_hit = False
+        self._checked = -1.0
         self._vels, self._jerks = deque(maxlen=3), []
         self.jerk_lin = self.jerk_ang = 0.0
         self._last_feet, self._slid = self._feet(), 0.0
@@ -194,7 +195,8 @@ class VenomWalkEnv(gym.Env):
     def _check_self_hit(self):
         """Do the joints, where they really are, have parts overlapping?  Looked at every 20 ms."""
         guard = getattr(getattr(self, "action_type", None), "guard", None)
-        if guard is not None and not self._self_hit:
+        if guard is not None and not self._self_hit and self.world.d.time != self._checked:
+            self._checked = self.world.d.time           # once per instant
             self._self_hit = guard.penetrating(self.world.d.qpos)
 
     def _obs(self):
@@ -233,6 +235,7 @@ class VenomWalkEnv(gym.Env):
         start = self.world.d.time
         self._load, self._substeps = 0.0, 0
         self._self_hit = self._belly_hit = False
+        self._checked = -1.0
         self._jerks = []
         sent = self.action_type.apply(action)       # writes the servos: takes 12 x write_ms
         self.prev_action, self.last_action = self.last_action, action if sent is None else sent
