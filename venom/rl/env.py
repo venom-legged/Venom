@@ -39,7 +39,7 @@ class VenomWalkEnv(gym.Env):
 
     def __init__(self, action="joints", observation="clock", reward="simple", history=3,
                  clock_period=1.0, episode_s=10.0, quality="fast", record=None, target_speed=0.08, free_tilt_deg=0.0,
-                 write_ms=0.0, terrain=None, rough=None, slope=None, course=None, start="stand"):
+                 write_ms=0.0, terrain=None, rough=None, slope=None, course=None, start="stand", vary_start=None):
         # record="file.mp4" films the episode (needs the slower SimWorld)
         # The ground, flat unless one of these is given (ground.py):
         #   terrain  one fixed ground, as venom/sim/model.py _terrain_xml, e.g. ("gravel", tallest_m, seed)
@@ -52,6 +52,8 @@ class VenomWalkEnv(gym.Env):
         # "nudge" runs, lying or standing: the servos' whole travel, so self-collision ends the
         # episode, and falls are penalised
         self.strict = action == "nudge"
+        # start each episode at another height and leg spread, so no one posture is built in
+        self.vary_start = self.strict and not self.lie if vary_start is None else vary_start
         self.ground = make_ground(terrain, rough, slope, course)
         self.record = record
         make = sim.SimWorld if record else sim.Physics
@@ -67,6 +69,8 @@ class VenomWalkEnv(gym.Env):
         # foot slip is sampled about every 20 ms, so a long step cannot hide a slide within it
         self._every, self._count = int(round(DT / self.world.dt)), 0
         self._self_hit = self._belly_hit = False
+        self._vels, self._jerks = deque(maxlen=3), []
+        self.jerk_lin = self.jerk_ang = 0.0
         self._last_feet, self._slid = self._feet(), 0.0
         then = self.world.on_substep                # SimWorld films from this hook: keep it
         self._load, self._substeps, self.overload = 0.0, 0, 0.0
@@ -107,7 +111,13 @@ class VenomWalkEnv(gym.Env):
             pose[:, 2] = LIE_KNEE
             self.robot.set_joint_targets(pose)
             self.world.snap_to_ctrl(base + LIE_HEIGHT + 0.01)
+        if self.strict:
+            self.action_type.nominal = None
+            if self.vary_start:
+                self.action_type.nominal = self.robot.commanded_angles()
+                self._vary_pose(base)
         self.world.advance(0.3)                     # settle
+        self._vels.clear()
         self.action_type.reset()
         self.world.WRITE_LATENCY = self.write_s
         self.steps, self.t = 0, 0.0
@@ -117,6 +127,29 @@ class VenomWalkEnv(gym.Env):
         self.x0, self.z0 = self.x, self.clearance
         self.frames = [self.observe(self)] * self.history
         return self._obs(), {}
+
+    def _vary_pose(self, base):
+        """Another standing pose: feet 0.55 to 1.2 of the usual depth and 0.8 to 1.3 of the usual
+        reach, set down on the ground.  A pose that would touch itself or the belly is redrawn."""
+        nominal = self.action_type.nominal
+        c = self.robot.cfg.creep
+        guard = getattr(self.action_type, "guard", None)
+        for _ in range(20):
+            depth, reach = self.np_random.uniform(0.55, 1.2), self.np_random.uniform(0.8, 1.3)
+            self.robot.set_joint_targets(nominal)
+            ok = self.robot.set_foot_targets([(c.default_x * reach, y * reach, c.default_z * depth)
+                                              for y in self.robot.footY])
+            pose = self.robot.commanded_angles()
+            if not all(ok) or (guard is not None and guard.touching(pose)):
+                continue
+            self.world.snap_to_ctrl(base + 0.3)
+            drop = float(self._feet()[:, 2].min()) - base
+            if 0.3 - drop < LIE_HEIGHT + CLEAR:          # too low: the belly would be down
+                continue
+            self.world.snap_to_ctrl(base + 0.3 - drop + 0.002)
+            return
+        self.robot.set_joint_targets(nominal)
+        self.world.snap_to_ctrl(vm.START_Z + base)
 
     def _feet(self):
         """Each foot's position (m), z being the height of its underside above the flat ground."""
@@ -141,6 +174,10 @@ class VenomWalkEnv(gym.Env):
         if self.strict:
             self._check_self_hit()
             self._belly_hit |= self._resting_on()[0]
+            self._vels.append(self.world.d.qvel[:6].copy())      # the body: linear, then angular
+            if len(self._vels) == 3:
+                jerk = (self._vels[2] - 2 * self._vels[1] + self._vels[0]) / DT ** 2
+                self._jerks.append((np.linalg.norm(jerk[:3]), np.linalg.norm(jerk[3:])))
         feet = self._feet()
         moved = np.linalg.norm(feet[:, :2] - self._last_feet[:, :2], axis=1)
         self._slid += float(moved[self._touching(feet)].sum())
@@ -196,6 +233,7 @@ class VenomWalkEnv(gym.Env):
         start = self.world.d.time
         self._load, self._substeps = 0.0, 0
         self._self_hit = self._belly_hit = False
+        self._jerks = []
         sent = self.action_type.apply(action)       # writes the servos: takes 12 x write_ms
         self.prev_action, self.last_action = self.last_action, action if sent is None else sent
         self.new_collisions = getattr(self.action_type, "blocked", 0) - blocked
@@ -205,6 +243,7 @@ class VenomWalkEnv(gym.Env):
             self.world.advance(rest)
         self.foot_slip = self._slid / self.period   # m/s, summed over touching feet
         self.overload = self._load / max(self._substeps, 1)    # servo torque above TORQUE_FREE, squared
+        self.jerk_lin, self.jerk_ang = np.mean(self._jerks, axis=0) if self._jerks else (0.0, 0.0)
         self.steps += 1
         self.t = self.steps * self.period
         self._read_state()
@@ -213,7 +252,7 @@ class VenomWalkEnv(gym.Env):
         body_down, leg_down = self._resting_on()
         self._belly_hit |= body_down
         if self.lie:        # up: belly off the floor, on the feet alone.  The height is the robot's choice
-            up = min(max((self.clearance - LIE_HEIGHT) / CLEAR, 0.0), 1.0) * (0.5 if leg_down else 1.0)
+            up = min(max((self.clearance - LIE_HEIGHT) / CLEAR, 0.0), 1.0) * (0.25 if body_down else 0.5 if leg_down else 1.0)
             if terms.get("speed", 0.0) > 0:         # sliding on the belly should not pay
                 terms["speed"] *= up
             terms["up"] = up

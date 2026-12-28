@@ -113,9 +113,44 @@ def effort(env):
 def stand(env):
     """Only get up and keep still: step without a speed target (env.py adds the "up" term)."""
     terms = step(env)
-    del terms["speed"]
+    del terms["speed"], terms["tilt"]
     terms["drift"] = -20.0 * (env.vx ** 2 + env.vy ** 2)
     return terms
 
 
-REWARDS = {"stand": stand, "effort": effort, "forward": forward, "simple": simple, "straight": straight, "step": step, "no_speed_limit": no_speed_limit}
+# The "nudge" runs: a ladder, each rung one idea more.  No speed target and no level-body term.
+SPEED_UNIT = 0.15           # m/s, only the unit of the speed reward
+
+
+def go(env):
+    """Speed alone: log2(1 + v), 1.0 at 15 cm/s, 1.6 at 30, no peak.  Backwards is a straight line
+    with the same slope at zero, so rocking back and forth earns less than nothing."""
+    v = env.vx / SPEED_UNIT
+    return {"speed": math.log2(1 + v) if v >= 0 else v / math.log(2), "alive": 0.2,
+            "jerk": simple(env)["jerk"]}
+
+
+def go_straight(env):
+    """go plus keeping its heading, not drifting sideways, and staying within the servos' travel."""
+    return dict(go(env), heading=-0.5 * env.yaw ** 2, drift=-20.0 * env.vy ** 2, clamps=-0.05 * env.new_clamps)
+
+
+def go_step(env):
+    """go_straight plus a price on sliding feet (and on moves held back as self-collisions)."""
+    return dict(go_straight(env), slip=-1.0 * env.foot_slip, collisions=-0.05 * env.new_collisions)
+
+
+def go_smooth(env):
+    """go_step plus a steady body: a price on jerk, not on angle, so a smooth rocking gait is free.
+    env.jerk_lin (m/s3) and env.jerk_ang (rad/s3): the body's, over the step.  A walking gait is
+    about 120 and 600, which costs 0.2; thrashing about five times that."""
+    return dict(go_step(env), shake=-(env.jerk_lin / 1000.0 + env.jerk_ang / 6000.0))
+
+
+def go_linear(env):
+    """go_smooth with speed paid in a straight line: does diminishing returns matter?"""
+    return dict(go_smooth(env), speed=env.vx / SPEED_UNIT)
+
+
+REWARDS = {"go": go, "go_straight": go_straight, "go_step": go_step, "go_smooth": go_smooth,
+           "go_linear": go_linear, "stand": stand, "effort": effort, "forward": forward, "simple": simple, "straight": straight, "step": step, "no_speed_limit": no_speed_limit}

@@ -71,7 +71,8 @@ class Slope(Ground):
 
 
 class Courses(Ground):
-    """The courses of course.py: "mixed" (a random kind each episode) or a fixed (kind, seed)."""
+    """The courses of course.py: "mixed" or "extreme" (a random kind each episode) or a fixed (kind, seed)."""
+    random = ("mixed", "extreme")
     changes = follow = True
 
     def __init__(self, which):
@@ -80,15 +81,16 @@ class Courses(Ground):
 
     def build(self, make, **kwargs):
         self.world = terrain.slope_world(make, top=courses.TOP, **kwargs)
-        seed = int(np.random.default_rng().integers(2**31)) if self.which == "mixed" else self.which[1]
-        self.course = courses.Course(self.world.m, seed)
+        seed = int(np.random.default_rng().integers(2**31)) if self.which in self.random else self.which[1]
+        make_course = courses.Extreme if self.which == "extreme" else courses.Course
+        self.course = make_course(self.world.m, seed)
         if kwargs.get("record"):
             self.world.m.light_pos[:, 2] += courses.BASE     # the lamps were below the raised ground
         return self.world
 
     def new_episode(self, rng):
-        if self.which == "mixed":
-            self.kind = courses.KINDS[int(rng.integers(len(courses.KINDS)))]
+        if self.which in self.random:
+            self.kind = self.course.kinds[int(rng.integers(len(self.course.kinds)))]
         else:                                       # the same ground every episode
             self.kind, rng = self.which[0], np.random.default_rng(self.which[1])
         self.course.lay(self.kind, rng)

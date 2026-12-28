@@ -77,9 +77,12 @@ class Nudge(FullRange):
     UNIT = np.degrees(1.0)                          # observations: radians from the starting pose
     jerk_scale = np.degrees(1.0) / np.degrees(JointOffsets.LIMIT)   # penalty as for JointOffsets
     period = 0.02                                   # s, set by the env
+    nominal = None                                  # the standing pose, when the episode starts elsewhere
 
     def reset(self):
-        super().reset()
+        super().reset()                             # sent = the pose the episode starts in
+        if self.nominal is not None:
+            self.stand = self.nominal               # observations are still measured from here
         if self.guard is None:
             self.guard = SelfCollision(self.robot.hw.world.m, self.stand, strict=True)
 

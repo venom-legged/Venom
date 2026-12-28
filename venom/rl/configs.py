@@ -73,18 +73,32 @@ EXPERIMENTS = {
 
 # The full servo range and no clock.  Commands are nudged from the last one ("nudge": anywhere in the
 # servos' travel, at servo speed, never into itself).  ppo_stand_rise is the first milestone, getting
-# up from the belly; once that works, the walkers below start standing.  runs/<name>_nudge, so the
-# clocked, 17 degree results stay as they were.
-# The 15 cm/s walkers use "forward": without a clock, "step" never got them walking (docs)
-EXPERIMENTS["ppo_stand_rise"] = _ppo(action="nudge", start="lie", observation="no_clock",
-                                     reward="stand", free_tilt_deg=10.0)
-for _name in ["ppo_joints", "ppo_straight", "ppo_step", "ppo_no_speed_limit", "ppo_real", "ppo_fast",
-              "ppo_fast_history1", "ppo_fast_history10", "ppo_fast_no_actions",
-              "ppo_rough", "ppo_slope", "ppo_slope_effort", "ppo_general"]:
-    _cfg = EXPERIMENTS[_name]
-    _env = dict(_cfg["env"], action="nudge",
-                observation="imu" if _name == "ppo_fast_no_actions" else "no_clock")
-    if _name.startswith("ppo_fast"):
-        _env["reward"] = "forward"
-    _kwargs = _PPO if _cfg["kwargs"] is _PPO_FULL else _cfg["kwargs"]    # nudges need normal exploration
-    EXPERIMENTS[f"{_name}_nudge"] = _ppo(_kwargs, **_env)
+# up from the belly; the walkers start standing, at a random height and leg spread, and their rewards
+# (go*) have no speed target and no level-body term.  runs/<name>_nudge.
+EXPERIMENTS["ppo_stand_rise"] = _ppo(action="nudge", start="lie", observation="no_clock", reward="stand")
+
+
+def _nudge(name, kwargs=_PPO, **env):
+    env = dict(dict(action="nudge", observation="no_clock", reward="go_smooth"), **env)
+    EXPERIMENTS[f"ppo_{name}_nudge"] = _ppo(kwargs, **env)
+
+
+_BIG = EXPERIMENTS["ppo_general"]["kwargs"]     # the 128 x 128 network
+# the reward ladder, on flat ground
+_nudge("speed", reward="go")
+_nudge("straight", reward="go_straight")
+_nudge("step", reward="go_step")
+_nudge("smooth")
+_nudge("linear", reward="go_linear")
+# ppo_smooth with one thing changed
+_nudge("real", dict(_PPO, gamma=0.93), write_ms=12.0)
+_nudge("history1", history=1)
+_nudge("history10", history=10)
+_nudge("no_actions", observation="imu")          # without the commanded angles
+# uneven ground: the old range, and far beyond it
+_nudge("rough", rough=(0.05, 0.03))
+_nudge("slope", slope=(0.0, 20.0))
+_nudge("general", _BIG, course="mixed")
+_nudge("rough_extreme", rough=(0.08, 0.07))
+_nudge("slope_extreme", slope=(0.0, 35.0))
+_nudge("extreme", _BIG, course="extreme")
